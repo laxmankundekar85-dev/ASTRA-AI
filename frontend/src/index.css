@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+@import "cesium/Build/Cesium/Widgets/widgets.css";
+
+@layer base {
+  :root {
+    --bg-main: #f3f6fa;
+    --bg-secondary: #f7f9fc;
+    --bg-card: #ffffff;
+    --bg-sidebar: #10243a;
+    --bg-topnav: #ffffff;
+    --text-primary: #172b43;
+    --text-secondary: #536579;
+    --text-muted: #8291a3;
+    --accent-blue: #2878c7;
+    --accent-blue-strong: #0868c5;
+    --accent-teal: #20a69a;
+    --accent-gold: #e5ad43;
+    --status-success: #269b70;
+    --status-warning: #e5ad43;
+    --status-error: #d95c63;
+    --border-light: #d8e1eb;
+    --bg-space: #061321;
+  }
+
+  body {
+    background-color: #f3f6fa;
+    color: #172b43;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Space Grotesk", "Inter", sans-serif;
+    color: #172b43;
+  }
+
+  code, pre, .font-mono {
+    font-family: "JetBrains Mono", monospace;
+  }
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid #d8e1eb;
+  box-shadow: 0 8px 30px rgba(16, 36, 58, 0.07);
+  border-radius: 18px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.glass-panel:hover {
+  border-color: #c3d1e0;
+  box-shadow: 0 12px 32px rgba(16, 36, 58, 0.1);
+}
+
+.glass-panel-elevated {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid #d8e1eb;
+  box-shadow: 0 14px 36px rgba(16, 36, 58, 0.13);
+  border-radius: 18px;
+}
+
+.glass-panel-gold {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(229, 173, 67, 0.55);
+  box-shadow: 0 8px 28px rgba(229, 173, 67, 0.12);
+  border-radius: 18px;
+}
+
+.glass-panel-emerald {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(38, 155, 112, 0.45);
+  box-shadow: 0 8px 28px rgba(38, 155, 112, 0.1);
+  border-radius: 18px;
+}
+
+.cesium-viewer-bottom {
+  display: none !important;
+}
+
+.cesium-widget,
+.cesium-widget canvas {
+  touch-action: none !important;
+  -ms-touch-action: none !important;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #f3f6fa;
+}
+::-webkit-scrollbar-thumb {
+  background: #c4d0dd;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2878c7;
+}
