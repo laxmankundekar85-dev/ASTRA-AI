@@ -131,13 +131,13 @@ export function MissionLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Fetch unread alerts for Bell badge
+  // Fetch unread alerts once on mount for Bell badge
   useEffect(() => {
     astraApi
       .getDashboard()
       .then((d: any) => setAlerts(d.alerts || []))
       .catch(() => {});
-  }, [location.pathname]);
+  }, []);
 
   // Trigger resize event after sidebar collapse so CesiumJS/MapLibre/Three canvases reflow
   useEffect(() => {

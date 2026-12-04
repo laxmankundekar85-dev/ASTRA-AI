@@ -7,6 +7,19 @@ export default defineConfig({
   define: {
     CESIUM_BASE_URL: JSON.stringify("/cesium"),
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom", "react-router-dom"],
+          "vendor-charts": ["recharts"],
+          "vendor-three": ["three", "@react-three/fiber", "@react-three/drei"],
+          "vendor-map": ["maplibre-gl"],
+          "vendor-cesium": ["cesium"],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

@@ -1,30 +1,40 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { MissionLayout } from "./layouts/MissionLayout";
 import { OverviewPage } from "./pages/OverviewPage";
-import { Earth3DPage } from "./pages/Earth3DPage";
-import { AtmospherePage } from "./modules/atmosphere/AtmospherePage";
-import { DisasterPage } from "./modules/disaster/DisasterPage";
-import { AgriculturePage } from "./modules/agriculture/AgriculturePage";
-import { EnergyPage } from "./modules/energy/EnergyPage";
-import { SpacePage } from "./modules/space/SpacePage";
-import { ExplorerPage } from "./modules/explorer/ExplorerPage";
-import { SpaceDebrisPage } from "./modules/v2/SpaceDebrisPage";
-import { MissionPlannerPage } from "./modules/v2/MissionPlannerPage";
-import { LunarPage } from "./modules/v2/LunarPage";
-import { OceanPage } from "./modules/v2/OceanPage";
-import { SpaceWeatherPage } from "./modules/v2/SpaceWeatherPage";
-import { SatelliteHealthPage } from "./modules/v2/SatelliteHealthPage";
-import { CascadePage, CommanderPage } from "./modules/v2/CascadeAndCommanderPages";
-import {
-  AiAnalyticsPage,
-  AlertsPage,
-  HistoricalPage,
-  MonitoringPage,
-  SettingsPage,
-} from "./pages/SecondaryPages";
 import { ToastProvider } from "./components/ToastProvider";
 import { RegionProvider } from "./context/RegionContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+
+const Earth3DPage = lazy(() => import("./pages/Earth3DPage").then((m) => ({ default: m.Earth3DPage })));
+const AtmospherePage = lazy(() => import("./modules/atmosphere/AtmospherePage").then((m) => ({ default: m.AtmospherePage })));
+const DisasterPage = lazy(() => import("./modules/disaster/DisasterPage").then((m) => ({ default: m.DisasterPage })));
+const AgriculturePage = lazy(() => import("./modules/agriculture/AgriculturePage").then((m) => ({ default: m.AgriculturePage })));
+const EnergyPage = lazy(() => import("./modules/energy/EnergyPage").then((m) => ({ default: m.EnergyPage })));
+const SpacePage = lazy(() => import("./modules/space/SpacePage").then((m) => ({ default: m.SpacePage })));
+const ExplorerPage = lazy(() => import("./modules/explorer/ExplorerPage").then((m) => ({ default: m.ExplorerPage })));
+const SpaceDebrisPage = lazy(() => import("./modules/v2/SpaceDebrisPage").then((m) => ({ default: m.SpaceDebrisPage })));
+const MissionPlannerPage = lazy(() => import("./modules/v2/MissionPlannerPage").then((m) => ({ default: m.MissionPlannerPage })));
+const LunarPage = lazy(() => import("./modules/v2/LunarPage").then((m) => ({ default: m.LunarPage })));
+const OceanPage = lazy(() => import("./modules/v2/OceanPage").then((m) => ({ default: m.OceanPage })));
+const SpaceWeatherPage = lazy(() => import("./modules/v2/SpaceWeatherPage").then((m) => ({ default: m.SpaceWeatherPage })));
+const SatelliteHealthPage = lazy(() => import("./modules/v2/SatelliteHealthPage").then((m) => ({ default: m.SatelliteHealthPage })));
+const CascadePage = lazy(() => import("./modules/v2/CascadeAndCommanderPages").then((m) => ({ default: m.CascadePage })));
+const CommanderPage = lazy(() => import("./modules/v2/CascadeAndCommanderPages").then((m) => ({ default: m.CommanderPage })));
+const AiAnalyticsPage = lazy(() => import("./pages/SecondaryPages").then((m) => ({ default: m.AiAnalyticsPage })));
+const AlertsPage = lazy(() => import("./pages/SecondaryPages").then((m) => ({ default: m.AlertsPage })));
+const HistoricalPage = lazy(() => import("./pages/SecondaryPages").then((m) => ({ default: m.HistoricalPage })));
+const MonitoringPage = lazy(() => import("./pages/SecondaryPages").then((m) => ({ default: m.MonitoringPage })));
+const SettingsPage = lazy(() => import("./pages/SecondaryPages").then((m) => ({ default: m.SettingsPage })));
+
+function PageFallback() {
+  return (
+    <div className="glass-panel p-8 flex items-center justify-center gap-3 text-xs font-medium text-[#536579]">
+      <span className="w-4 h-4 rounded-full border-2 border-[#2878C7] border-t-transparent animate-spin" />
+      Loading intelligence module...
+    </div>
+  );
+}
 
 export default function App() {
   return (
@@ -33,7 +43,8 @@ export default function App() {
         <BrowserRouter>
           <MissionLayout>
             <ErrorBoundary fallbackTitle="Module Recovery Mode">
-              <Routes>
+              <Suspense fallback={<PageFallback />}>
+                <Routes>
                 <Route path="/" element={<OverviewPage />} />
                 <Route path="/earth-3d" element={<Earth3DPage />} />
                 <Route path="/explorer" element={<ExplorerPage />} />
@@ -58,7 +69,8 @@ export default function App() {
                 <Route path="/historical" element={<HistoricalPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
-              </Routes>
+                </Routes>
+              </Suspense>
             </ErrorBoundary>
           </MissionLayout>
         </BrowserRouter>
