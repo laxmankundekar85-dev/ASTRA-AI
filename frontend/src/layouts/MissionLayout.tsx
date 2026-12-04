@@ -194,7 +194,7 @@ export function MissionLayout({ children }: { children: ReactNode }) {
   const activeItem = ALL_NAV_ITEMS.find((i) => i.to === location.pathname) || ALL_NAV_ITEMS[0];
 
   return (
-    <div className="min-h-screen flex bg-[#F3F6FA] text-[#172B43]">
+    <div className="min-h-dvh flex bg-[#F3F6FA] text-[#172B43]">
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
@@ -236,6 +236,37 @@ export function MissionLayout({ children }: { children: ReactNode }) {
           </div>
 
           <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+            {!collapsed && (
+              <div className="xl:hidden space-y-2 pb-3 border-b border-[#1E3B5A]">
+                <form onSubmit={handleSearch} className="sm:hidden relative">
+                  <Search className="w-3.5 h-3.5 text-[#7E95AE] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Jump to module..."
+                    className="w-full bg-[#17314D] border border-[#27496D] rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-white placeholder:text-[#7E95AE] focus:outline-none focus:border-[#2878C7]"
+                  />
+                </form>
+                <div className="flex items-center gap-1.5 bg-[#17314D] border border-[#27496D] rounded-lg px-2.5 py-1.5 text-xs">
+                  <MapPin className="w-3.5 h-3.5 text-[#20A69A] shrink-0" />
+                  <select
+                    value={region.id}
+                    onChange={(e) => {
+                      setRegionById(e.target.value);
+                      const chosen = REGIONS.find((r) => r.id === e.target.value);
+                      if (chosen) showToast(`Region context: ${chosen.label}`, "info");
+                    }}
+                    className="w-full bg-transparent text-white focus:outline-none text-xs font-medium"
+                  >
+                    {REGIONS.map((r) => (
+                      <option key={r.id} value={r.id} className="text-[#172B43]">
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
             {NAV_GROUPS.map((grp) => (
               <div key={grp.group}>
                 {!collapsed && (
@@ -294,8 +325,8 @@ export function MissionLayout({ children }: { children: ReactNode }) {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="hidden md:block">
-              <div className="text-xs font-semibold text-[#536579] uppercase tracking-wider">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#536579] uppercase tracking-wider truncate max-w-[140px] sm:max-w-[200px] md:max-w-none">
                 {activeItem.label}
               </div>
             </div>
@@ -378,7 +409,7 @@ export function MissionLayout({ children }: { children: ReactNode }) {
                 )}
               </button>
               {showBell && (
-                <div className="absolute right-0 top-11 w-80 bg-white border border-[#D8E1EB] rounded-2xl shadow-xl p-3.5 z-50 space-y-2.5">
+                <div className="absolute right-0 top-11 w-[min(20rem,calc(100vw-2rem))] bg-white border border-[#D8E1EB] rounded-2xl shadow-xl p-3.5 z-50 space-y-2.5">
                   <div className="flex items-center justify-between text-xs font-bold text-[#172B43]">
                     <span>Active Intelligence Alerts ({alerts.length})</span>
                     <button onClick={() => setShowBell(false)} className="text-[#536579] hover:text-[#172B43]">
@@ -445,7 +476,7 @@ export function MissionLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-7 overflow-x-hidden max-w-[1600px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-3 sm:p-4 lg:p-7 overflow-x-hidden max-w-[1600px] w-full mx-auto">{children}</main>
       </div>
 
       <MissionCopilotDrawer

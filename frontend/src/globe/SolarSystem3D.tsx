@@ -97,7 +97,7 @@ export function SolarSystem3D({
   onSelectPlanet: (p: PlanetInfo) => void;
 }) {
   return (
-    <div className="relative w-full h-[500px] rounded-xl overflow-hidden bg-[#02040a] border border-indigo-500/25">
+    <div className="relative w-full h-[340px] sm:h-[500px] rounded-xl overflow-hidden bg-[#02040a] border border-indigo-500/25">
       <Canvas camera={{ position: [0, 14, 24], fov: 48 }}>
         <ambientLight intensity={0.28} />
         <pointLight position={[0, 0, 0]} intensity={3.2} distance={60} color="#fef08a" />

@@ -228,7 +228,7 @@ export function Earth3DPage() {
               showOrbits={showOrbits}
               flyToTarget={flyToTarget}
               onLocationClick={(loc) => setSelectedLoc(loc)}
-              heightClass="h-[540px]"
+              heightClass="h-[360px] sm:h-[540px]"
             />
           </ErrorBoundary>
 

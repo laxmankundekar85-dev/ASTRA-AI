@@ -173,7 +173,7 @@ export function LunarPage() {
             </button>
           </div>
           <ErrorBoundary fallbackTitle="3D Moon Recovery">
-            <div className="h-[460px] w-full rounded-xl overflow-hidden bg-[#061321]">
+            <div className="h-[320px] sm:h-[460px] w-full rounded-xl overflow-hidden bg-[#061321]">
               <Canvas camera={{ position: [0, 0.5, 5.4], fov: 42 }}>
                 <ambientLight intensity={0.28} />
                 <directionalLight position={[6, 3, 5]} intensity={2.35} color="#f8fafc" />
