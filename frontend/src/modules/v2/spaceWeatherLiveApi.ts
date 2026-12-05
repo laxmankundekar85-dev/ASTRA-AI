@@ -115,21 +115,27 @@ function parseKpSeries(raw: any): KpPoint[] {
   return parsed.slice(-16); // Last 48 hours (3h intervals)
 }
 
+function safeFloat(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const n = parseFloat(String(val));
+  return Number.isNaN(n) || !Number.isFinite(n) ? null : n;
+}
+
 function parsePlasma(raw: any): Array<{ timeTag: string; density: number; speed: number; temp: number }> {
   if (!Array.isArray(raw) || raw.length < 2) return [];
-  const rows = Array.isArray(raw[0]) ? raw.slice(1) : raw;
+  const rows = raw.slice(1);
   const out: Array<{ timeTag: string; density: number; speed: number; temp: number }> = [];
   for (const r of rows) {
     const timeTag = String(r?.[0] || "");
-    const density = Number(r?.[1]);
-    const speed = Number(r?.[2]);
-    const temp = Number(r?.[3]);
-    if (!timeTag || Number.isNaN(speed) || speed <= 0) continue;
+    const density = safeFloat(r?.[1]);
+    const speed = safeFloat(r?.[2]);
+    const temp = safeFloat(r?.[3]);
+    if (!timeTag || speed === null || speed <= 0 || density === null) continue;
     out.push({
       timeTag,
-      density: Number.isNaN(density) ? 0 : density,
+      density,
       speed,
-      temp: Number.isNaN(temp) ? 0 : temp,
+      temp: temp ?? 0,
     });
   }
   return out;
@@ -137,13 +143,13 @@ function parsePlasma(raw: any): Array<{ timeTag: string; density: number; speed:
 
 function parseMag(raw: any): Array<{ timeTag: string; bz: number; bt: number }> {
   if (!Array.isArray(raw) || raw.length < 2) return [];
-  const rows = Array.isArray(raw[0]) ? raw.slice(1) : raw;
+  const rows = raw.slice(1);
   const out: Array<{ timeTag: string; bz: number; bt: number }> = [];
   for (const r of rows) {
     const timeTag = String(r?.[0] || "");
-    const bz = Number(r?.[3]);
-    const bt = Number(r?.[6]);
-    if (!timeTag || Number.isNaN(bz) || Number.isNaN(bt)) continue;
+    const bz = safeFloat(r?.[3]);
+    const bt = safeFloat(r?.[6]);
+    if (!timeTag || bz === null || bt === null) continue;
     out.push({ timeTag, bz, bt });
   }
   return out;
@@ -157,7 +163,7 @@ function buildWindChartSeries(
   for (const m of mag) {
     magByMinute.set(m.timeTag.slice(0, 16), m.bz);
   }
-  const step = Math.max(1, Math.floor(plasma.length / 48));
+  const step = Math.max(10, Math.floor(plasma.length / 48));
   const series: SolarWindChartPoint[] = [];
   for (let i = 0; i < plasma.length; i += step) {
     const p = plasma[i];
@@ -222,10 +228,58 @@ export async function fetchLiveSpaceWeather(): Promise<LiveSpaceWeatherData> {
     latestKp != null ? Number(Math.max(30, 66.5 - 2.2 * latestKp).toFixed(1)) : null;
 
   const plasma = plasmaRes.status === "fulfilled" ? parsePlasma(plasmaRes.value) : [];
-  const latestPlasma = plasma.length > 0 ? plasma[plasma.length - 1] : null;
+  let latestPlasma: { timeTag: string; density: number | null; speed: number; temp: number } | null = null;
+  for (let i = plasma.length - 1; i >= 0; i--) {
+    if (plasma[i].speed > 0) {
+      latestPlasma = plasma[i];
+      break;
+    }
+  }
 
   const mag = magRes.status === "fulfilled" ? parseMag(magRes.value) : [];
-  const latestMag = mag.length > 0 ? mag[mag.length - 1] : null;
+  let latestMag: { timeTag: string; bz: number; bt: number } | null = null;
+  for (let i = mag.length - 1; i >= 0; i--) {
+    if (Number.isFinite(mag[i].bz) && Number.isFinite(mag[i].bt)) {
+      latestMag = mag[i];
+      break;
+    }
+  }
+
+  // Fallback to NOAA SWPC lightweight live summary endpoints if 1-day arrays are empty/unavailable
+  if (!latestPlasma || !latestMag) {
+    const [speedSumRes, magSumRes] = await Promise.allSettled([
+      !latestPlasma
+        ? fetchJsonWithTimeout("https://services.swpc.noaa.gov/products/summary/solar-wind-speed.json")
+        : Promise.resolve(null),
+      !latestMag
+        ? fetchJsonWithTimeout("https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json")
+        : Promise.resolve(null),
+    ]);
+
+    if (!latestPlasma && speedSumRes.status === "fulfilled" && speedSumRes.value) {
+      const windSpeed = safeFloat(speedSumRes.value?.WindSpeed);
+      if (windSpeed !== null && windSpeed > 0) {
+        latestPlasma = {
+          timeTag: String(speedSumRes.value?.TimeStamp || new Date().toISOString()),
+          density: null,
+          speed: windSpeed,
+          temp: 0,
+        };
+      }
+    }
+
+    if (!latestMag && magSumRes.status === "fulfilled" && magSumRes.value) {
+      const bzSum = safeFloat(magSumRes.value?.Bz);
+      const btSum = safeFloat(magSumRes.value?.Bt);
+      if (bzSum !== null && btSum !== null) {
+        latestMag = {
+          timeTag: String(magSumRes.value?.TimeStamp || new Date().toISOString()),
+          bz: bzSum,
+          bt: btSum,
+        };
+      }
+    }
+  }
 
   const windChartSeries =
     plasma.length > 0 ? buildWindChartSeries(plasma, mag) : [];
@@ -272,7 +326,8 @@ export async function fetchLiveSpaceWeather(): Promise<LiveSpaceWeatherData> {
     kpCategory,
     auroraLatDeg,
     solarWindSpeed: latestPlasma ? Math.round(latestPlasma.speed) : null,
-    solarWindDensity: latestPlasma ? Number(latestPlasma.density.toFixed(1)) : null,
+    solarWindDensity:
+      latestPlasma && latestPlasma.density != null ? Number(latestPlasma.density.toFixed(1)) : null,
     solarWindTemp: latestPlasma ? Math.round(latestPlasma.temp) : null,
     imfBz: latestMag ? Number(latestMag.bz.toFixed(1)) : null,
     imfBt: latestMag ? Number(latestMag.bt.toFixed(1)) : null,
