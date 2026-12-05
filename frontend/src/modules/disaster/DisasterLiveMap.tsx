@@ -11,6 +11,10 @@ interface DisasterLiveMapProps {
   gibsLayer: DisasterGibsLayerId;
   gibsDate: string;
   gibsOpacity: number;
+  drawingMode: boolean;
+  vertices: Array<[number, number]>;
+  closedPolygon: Array<[number, number]> | null;
+  onAddVertex: (coord: [number, number]) => void;
   onSelectEvent: (ev: LiveHazardEvent) => void;
   onMapClickPoint: (lat: number, lon: number) => void;
 }
@@ -31,6 +35,10 @@ export function DisasterLiveMap({
   gibsLayer,
   gibsDate,
   gibsOpacity,
+  drawingMode,
+  vertices,
+  closedPolygon,
+  onAddVertex,
   onSelectEvent,
   onMapClickPoint,
 }: DisasterLiveMapProps) {
@@ -38,7 +46,11 @@ export function DisasterLiveMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerObjsRef = useRef<maplibregl.Marker[]>([]);
   const mapReadyRef = useRef(false);
+  const drawingRef = useRef(drawingMode);
+  const onAddVertexRef = useRef(onAddVertex);
   const onClickPointRef = useRef(onMapClickPoint);
+  drawingRef.current = drawingMode;
+  onAddVertexRef.current = onAddVertex;
   onClickPointRef.current = onMapClickPoint;
 
   useEffect(() => {
@@ -81,9 +93,46 @@ export function DisasterLiveMap({
 
     map.on("load", () => {
       mapReadyRef.current = true;
+      map.addSource("impact-zone-src", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "impact-zone-fill",
+        type: "fill",
+        source: "impact-zone-src",
+        filter: ["==", "$type", "Polygon"],
+        paint: { "fill-color": "#ef4444", "fill-opacity": 0.25 },
+      });
+      map.addLayer({
+        id: "impact-zone-line",
+        type: "line",
+        source: "impact-zone-src",
+        paint: {
+          "line-color": "#ef4444",
+          "line-width": 2.5,
+          "line-dasharray": [3, 2],
+        },
+      });
+      map.addLayer({
+        id: "impact-zone-pts",
+        type: "circle",
+        source: "impact-zone-src",
+        filter: ["==", "$type", "Point"],
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#f59e0b",
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
     });
 
     map.on("click", (e) => {
+      if (drawingRef.current) {
+        onAddVertexRef.current([Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))]);
+        return;
+      }
       // Only trigger point inspect if click didn't hit a marker element
       const target = e.originalEvent.target as HTMLElement | null;
       if (target && target.dataset?.hazardMarker === "1") return;
@@ -97,6 +146,43 @@ export function DisasterLiveMap({
       mapRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+    mapRef.current.getCanvas().style.cursor = drawingMode ? "crosshair" : "";
+  }, [drawingMode]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReadyRef.current) return;
+    const src = map.getSource("impact-zone-src") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+
+    const features: any[] = [];
+    const pts = closedPolygon || vertices;
+    pts.forEach((pt) => {
+      features.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: pt },
+        properties: {},
+      });
+    });
+
+    if (closedPolygon && closedPolygon.length >= 3) {
+      features.push({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [[...closedPolygon, closedPolygon[0]]] },
+        properties: {},
+      });
+    } else if (vertices.length >= 2) {
+      features.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: vertices },
+        properties: {},
+      });
+    }
+    src.setData({ type: "FeatureCollection", features });
+  }, [vertices, closedPolygon]);
 
   useEffect(() => {
     if (!mapRef.current) return;

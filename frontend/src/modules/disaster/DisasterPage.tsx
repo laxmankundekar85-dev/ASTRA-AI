@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Building2,
+  Check,
   CheckCircle2,
   Compass,
   Download,
@@ -11,9 +12,11 @@ import {
   Layers,
   MapPin,
   Megaphone,
+  Pentagon,
   RefreshCw,
   Search,
   ShieldAlert,
+  Trash2,
   Volume2,
   VolumeX,
   Waves,
@@ -24,6 +27,7 @@ import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import {
   buildCapBroadcast,
   CapLang,
+  computeImpactZoneGeometry,
   computeTacticalAssessment,
   DEFAULT_DISASTER_GIBS_DATE,
   DISASTER_GIBS_LAYERS,
@@ -121,6 +125,17 @@ export function DisasterPage() {
     loading: false,
     error: null,
   });
+
+  // Impact Zone polygon drawing
+  const [drawingMode, setDrawingMode] = useState(false);
+  const [vertices, setVertices] = useState<Array<[number, number]>>([]);
+  const [closedPolygon, setClosedPolygon] = useState<Array<[number, number]> | null>(null);
+  const [drawnZone, setDrawnZone] = useState<{
+    areaKm2: number;
+    hectares: number;
+    perimeterKm: number;
+    equivRadiusKm: number;
+  } | null>(null);
 
   // CAP Multilingual Broadcast
   const [showCap, setShowCap] = useState(false);
@@ -271,10 +286,49 @@ export function DisasterPage() {
     selectIncident(customEv, 9.5);
   };
 
+  const finishImpactZone = () => {
+    if (vertices.length < 3) return;
+    const geom = computeImpactZoneGeometry(vertices);
+    setClosedPolygon(vertices);
+    setDrawnZone({
+      areaKm2: geom.areaKm2,
+      hectares: geom.hectares,
+      perimeterKm: geom.perimeterKm,
+      equivRadiusKm: geom.equivRadiusKm,
+    });
+    setDrawingMode(false);
+    const [cLon, cLat] = geom.centroid;
+    const zoneEv: LiveHazardEvent = {
+      id: `zone-${cLat.toFixed(3)}-${cLon.toFixed(3)}`,
+      source: "CUSTOM_POINT",
+      title: `Drawn Impact Zone (${geom.areaKm2} km²)`,
+      category: "wildfire",
+      categoryLabel: "Custom Impact Zone",
+      latitude: cLat,
+      longitude: cLon,
+      timestamp: new Date().toISOString(),
+    };
+    selectIncident(zoneEv, 11.5);
+  };
+
+  const clearImpactZone = () => {
+    setDrawingMode(false);
+    setVertices([]);
+    setClosedPolygon(null);
+    setDrawnZone(null);
+  };
+
   const tactical = useMemo(() => {
     if (!selectedEvent) return null;
-    return computeTacticalAssessment(selectedEvent, weatherState.data, floodState.data);
-  }, [selectedEvent, weatherState.data, floodState.data]);
+    const base = computeTacticalAssessment(selectedEvent, weatherState.data, floodState.data);
+    if (drawnZone) {
+      return {
+        ...base,
+        evacRadiusKm: Math.max(12, Math.ceil(drawnZone.equivRadiusKm + 5)),
+      };
+    }
+    return base;
+  }, [selectedEvent, weatherState.data, floodState.data, drawnZone]);
 
   const capAlert = useMemo(() => {
     if (!selectedEvent || !tactical) return null;
@@ -522,9 +576,55 @@ export function DisasterPage() {
             gibsLayer={gibsLayer}
             gibsDate={gibsDate}
             gibsOpacity={gibsOpacity}
+            drawingMode={drawingMode}
+            vertices={vertices}
+            closedPolygon={closedPolygon}
+            onAddVertex={(pt) => setVertices((prev) => [...prev, pt])}
             onSelectEvent={(ev) => selectIncident(ev)}
             onMapClickPoint={(lat, lon) => inspectCoordinate(lat, lon)}
           />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setClosedPolygon(null);
+                setDrawnZone(null);
+                setVertices([]);
+                setDrawingMode((d) => !d);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition ${
+                drawingMode
+                  ? "bg-[#E5AD43] text-[#172B43] border-[#C99126]"
+                  : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB] hover:border-[#D95C63]"
+              }`}
+            >
+              <Pentagon className="w-3.5 h-3.5 text-[#D95C63]" />
+              {drawingMode ? `Click Map (${vertices.length} pts)...` : "Draw Impact Zone"}
+            </button>
+
+            {drawingMode && vertices.length >= 3 && (
+              <button
+                type="button"
+                onClick={finishImpactZone}
+                className="px-3 py-1.5 rounded-xl bg-[#D95C63] hover:bg-[#B4383F] text-white text-xs font-semibold flex items-center gap-1"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Finish Zone
+              </button>
+            )}
+
+            {(vertices.length > 0 || closedPolygon) && (
+              <button
+                type="button"
+                onClick={clearImpactZone}
+                className="px-3 py-1.5 rounded-xl bg-white border border-[#D8E1EB] text-[#D95C63] text-xs font-semibold flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear Zone
+              </button>
+            )}
+          </div>
 
           {/* Quick-pick live events strip */}
           <div className="flex gap-2 overflow-x-auto pb-1">
@@ -635,6 +735,17 @@ export function DisasterPage() {
                     {tactical?.evacRadiusKm} km
                   </span>
                 </div>
+
+                {drawnZone && (
+                  <div className="sm:col-span-2 p-3 rounded-xl bg-[#D95C63]/10 border border-[#D95C63]/30 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[#B4383F] text-xs">
+                      Affected Zone Summary
+                    </span>
+                    <span className="font-mono font-bold text-xs text-[#172B43]">
+                      {drawnZone.areaKm2} km² ({drawnZone.hectares} ha) • Perimeter {drawnZone.perimeterKm} km
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Real Nearby Emergency Facilities (OSM Overpass) */}
@@ -670,7 +781,7 @@ export function DisasterPage() {
                   </div>
                 ) : (
                   <div className="text-xs text-[#536579] p-2.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
-                    No OSM hospitals/fire stations/clinics mapped within 8 km of this coordinate.
+                    No major hospitals/fire stations mapped within 100 km — alert nearest District HQ.
                   </div>
                 )}
               </div>

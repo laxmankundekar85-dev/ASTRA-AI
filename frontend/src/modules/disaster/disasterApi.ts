@@ -252,12 +252,53 @@ export async function fetchIncidentFloodDischarge(lat: number, lon: number): Pro
   };
 }
 
+export function computeImpactZoneGeometry(ringLonLat: Array<[number, number]>): {
+  areaKm2: number;
+  hectares: number;
+  perimeterKm: number;
+  equivRadiusKm: number;
+  centroid: [number, number];
+} {
+  if (ringLonLat.length < 3) {
+    return { areaKm2: 0, hectares: 0, perimeterKm: 0, equivRadiusKm: 0, centroid: ringLonLat[0] || [0, 0] };
+  }
+  const R = 6378137;
+  const rad = Math.PI / 180;
+  let area = 0;
+  let perimeterKm = 0;
+  let sumLon = 0;
+  let sumLat = 0;
+
+  for (let i = 0; i < ringLonLat.length; i++) {
+    const p1 = ringLonLat[i];
+    const p2 = ringLonLat[(i + 1) % ringLonLat.length];
+    area += (p2[0] * rad - p1[0] * rad) * (2 + Math.sin(p1[1] * rad) + Math.sin(p2[1] * rad));
+    perimeterKm += haversineKm(p1[1], p1[0], p2[1], p2[0]);
+    sumLon += p1[0];
+    sumLat += p1[1];
+  }
+
+  const sqMeters = Math.abs((area * R * R) / 2);
+  const areaKm2 = Number((sqMeters / 1_000_000).toFixed(2));
+  const hectares = Number((sqMeters / 10_000).toFixed(1));
+  const equivRadiusKm = Number(Math.sqrt(areaKm2 / Math.PI).toFixed(2));
+
+  return {
+    areaKm2,
+    hectares,
+    perimeterKm: Number(perimeterKm.toFixed(2)),
+    equivRadiusKm,
+    centroid: [sumLon / ringLonLat.length, sumLat / ringLonLat.length],
+  };
+}
+
 export async function fetchOverpassFacilities(lat: number, lon: number): Promise<OverpassFacility[]> {
+  const bbox = `${(lon - 0.5).toFixed(4)},${(lat - 0.5).toFixed(4)},${(lon + 0.5).toFixed(4)},${(lat + 0.5).toFixed(4)}`;
   const [hospResp, fireResp] = await Promise.all([
-    fetch(`https://photon.komoot.io/api/?q=hospital&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&limit=5`, {
+    fetch(`https://photon.komoot.io/api/?q=hospital&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&bbox=${bbox}&limit=6`, {
       signal: AbortSignal.timeout(10000),
     }),
-    fetch(`https://photon.komoot.io/api/?q=fire+station&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&limit=3`, {
+    fetch(`https://photon.komoot.io/api/?q=fire+station&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&bbox=${bbox}&limit=4`, {
       signal: AbortSignal.timeout(10000),
     }),
   ]);
@@ -276,13 +317,19 @@ export async function fetchOverpassFacilities(lat: number, lon: number): Promise
     const fLat = Number(coords[1]);
     if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) return null;
     const props = f?.properties || {};
+    const osmVal = String(props.osm_value || fallbackType).toLowerCase();
+    if (osmVal === "bus_stop") return null;
+
+    const distanceKm = haversineKm(lat, lon, fLat, fLon);
+    if (distanceKm > 100) return null;
+
     return {
       id: Number(props.osm_id || Math.round(Math.abs(fLat * 1e5 + fLon * 1e3))),
       name: String(props.name || props.street || fallbackType),
-      amenity: String(props.osm_value || fallbackType),
+      amenity: osmVal,
       latitude: fLat,
       longitude: fLon,
-      distanceKm: haversineKm(lat, lon, fLat, fLon),
+      distanceKm,
     };
   };
 
