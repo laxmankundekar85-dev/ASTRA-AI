@@ -32,7 +32,13 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
           <p className="text-xs text-[#536579] max-w-md">{this.state.errorMessage}</p>
           <button
-            onClick={() => this.setState({ hasError: false, errorMessage: "" })}
+            onClick={() => {
+              if (/Cannot read properties of undefined|Failed to fetch dynamically imported module|ChunkLoadError|Stale chunk/i.test(this.state.errorMessage)) {
+                window.location.reload();
+              } else {
+                this.setState({ hasError: false, errorMessage: "" });
+              }
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#2878C7] text-white text-xs font-semibold"
           >
             <RotateCcw className="w-3.5 h-3.5" />
