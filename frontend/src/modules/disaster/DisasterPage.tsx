@@ -100,8 +100,8 @@ export function DisasterPage() {
   // Active selected incident or clicked coordinate
   const [selectedEvent, setSelectedEvent] = useState<LiveHazardEvent | null>(null);
   const [mapView, setMapView] = useState<{ center: [number, number]; zoom: number }>({
-    center: [78.96, 20.59],
-    zoom: 3.2,
+    center: [25, 18],
+    zoom: 1.8,
   });
 
   // Incident telemetry feeds
@@ -641,13 +641,13 @@ export function DisasterPage() {
               <div className="space-y-2">
                 <div className="text-xs font-bold text-[#172B43] flex items-center gap-1.5">
                   <Hospital className="w-3.5 h-3.5 text-[#D95C63]" />
-                  Real Nearby Emergency Facilities (8 km Overpass Scan)
+                  Real Nearby Emergency Facilities (OSM Photon Scan)
                 </div>
                 {overpassState.loading ? (
                   <div className="text-xs text-[#536579]">Scanning hospitals, fire stations &amp; shelters...</div>
                 ) : overpassState.error ? (
                   <UnavailableRetry
-                    label="Overpass Feed Unavailable"
+                    label="OSM Infrastructure Unavailable"
                     onRetry={() => void loadIncidentTelemetry(selectedEvent)}
                   />
                 ) : overpassState.data && overpassState.data.length > 0 ? (
@@ -756,7 +756,7 @@ export function DisasterPage() {
             { name: "USGS Seismic", ok: Boolean(usgsState.data), loading: usgsState.loading },
             { name: "NASA GIBS", ok: gibsLayer !== "none", loading: false },
             { name: "Open-Meteo Flood", ok: Boolean(floodState.data), loading: floodState.loading },
-            { name: "OSM Overpass", ok: Boolean(overpassState.data), loading: overpassState.loading },
+            { name: "OSM Infrastructure", ok: Boolean(overpassState.data), loading: overpassState.loading },
           ].map((p) => (
             <div
               key={p.name}

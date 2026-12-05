@@ -253,46 +253,47 @@ export async function fetchIncidentFloodDischarge(lat: number, lon: number): Pro
 }
 
 export async function fetchOverpassFacilities(lat: number, lon: number): Promise<OverpassFacility[]> {
-  const q = `[out:json][timeout:12];(node["amenity"~"hospital|fire_station|clinic"](around:8000,${lat.toFixed(5)},${lon.toFixed(5)}););out body 8;`;
-  const body = `data=${encodeURIComponent(q)}`;
-  const endpoints = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-  ];
+  const [hospResp, fireResp] = await Promise.all([
+    fetch(`https://photon.komoot.io/api/?q=hospital&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&limit=5`, {
+      signal: AbortSignal.timeout(10000),
+    }),
+    fetch(`https://photon.komoot.io/api/?q=fire+station&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&limit=3`, {
+      signal: AbortSignal.timeout(10000),
+    }),
+  ]);
 
-  let data: any = null;
-  let lastErr: Error | null = null;
-  for (const endpoint of endpoints) {
-    try {
-      const resp = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-        signal: AbortSignal.timeout(13000),
-      });
-      if (!resp.ok) {
-        lastErr = new Error(`Overpass HTTP ${resp.status}`);
-        continue;
-      }
-      data = await resp.json();
-      break;
-    } catch (err) {
-      lastErr = err instanceof Error ? err : new Error("Overpass network error");
-    }
+  if (!hospResp.ok && !fireResp.ok) {
+    throw new Error(`Photon HTTP ${hospResp.status}`);
   }
 
-  if (!data) throw lastErr || new Error("Overpass unavailable");
-  const elements = data?.elements || [];
-  return elements
-    .map((el: any) => ({
-      id: Number(el.id),
-      name: String(el?.tags?.name || el?.tags?.amenity || "Emergency Facility"),
-      amenity: String(el?.tags?.amenity || "facility"),
-      latitude: Number(el.lat),
-      longitude: Number(el.lon),
-      distanceKm: haversineKm(lat, lon, Number(el.lat), Number(el.lon)),
-    }))
-    .sort((a: OverpassFacility, b: OverpassFacility) => a.distanceKm - b.distanceKm);
+  const hospJson = hospResp.ok ? await hospResp.json() : { features: [] };
+  const fireJson = fireResp.ok ? await fireResp.json() : { features: [] };
+
+  const mapFeature = (f: any, fallbackType: string): OverpassFacility | null => {
+    const coords = f?.geometry?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) return null;
+    const fLon = Number(coords[0]);
+    const fLat = Number(coords[1]);
+    if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) return null;
+    const props = f?.properties || {};
+    return {
+      id: Number(props.osm_id || Math.round(Math.abs(fLat * 1e5 + fLon * 1e3))),
+      name: String(props.name || props.street || fallbackType),
+      amenity: String(props.osm_value || fallbackType),
+      latitude: fLat,
+      longitude: fLon,
+      distanceKm: haversineKm(lat, lon, fLat, fLon),
+    };
+  };
+
+  const combined = [
+    ...(hospJson?.features || []).map((f: any) => mapFeature(f, "hospital")),
+    ...(fireJson?.features || []).map((f: any) => mapFeature(f, "fire_station")),
+  ].filter((x): x is OverpassFacility => x !== null);
+
+  return combined
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, 5);
 }
 
 export function computeTacticalAssessment(

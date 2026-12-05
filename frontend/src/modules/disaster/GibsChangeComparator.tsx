@@ -29,6 +29,13 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
 
   const layerDef = DISASTER_GIBS_LAYERS.find((l) => l.id === layerId) || DISASTER_GIBS_LAYERS[0];
 
+  const formatIsoYmd = (val: string) => {
+    const trimmed = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? DEFAULT_DISASTER_GIBS_DATE : parsed.toISOString().slice(0, 10);
+  };
+
   useEffect(() => {
     if (!preMapContainerRef.current || !postMapContainerRef.current) return;
 
@@ -45,7 +52,7 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
         },
         gibs: {
           type: "raster",
-          tiles: [layerDef.buildUrl(dateStr)],
+          tiles: [layerDef.buildUrl(formatIsoYmd(dateStr))],
           tileSize: 256,
           maxzoom: 9,
           attribution: "NASA GIBS",
@@ -56,12 +63,17 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
           id: "esri-fallback-layer",
           type: "raster",
           source: "esriFallback",
-          paint: { "raster-opacity": 0.22 },
+          paint: { "raster-opacity": 1.0 },
         },
         {
           id: "gibs-layer",
           type: "raster",
           source: "gibs",
+          paint: {
+            "raster-opacity": 1.0,
+            "raster-brightness-min": 0.08,
+            "raster-contrast": 0.12,
+          },
         },
       ],
     });
