@@ -136,6 +136,13 @@ export interface GlobeMarker {
   detail: string;
 }
 
+export interface LiveIssPosition {
+  lat: number;
+  lon: number;
+  altitudeKm: number;
+  velocityKmh: number;
+}
+
 export interface CameraTarget {
   lat: number;
   lon: number;
@@ -246,6 +253,7 @@ export function EarthGlobe3D({
   flyToTarget = null,
   onLocationClick,
   heightClass = "h-[460px]",
+  liveIss = null,
 }: {
   markers?: GlobeMarker[];
   activeLayer?: EarthLayerId;
@@ -256,6 +264,7 @@ export function EarthGlobe3D({
   flyToTarget?: CameraTarget | null;
   onLocationClick?: (loc: { lat: number; lon: number; label?: string; detail?: string }) => void;
   heightClass?: string;
+  liveIss?: LiveIssPosition | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Cesium.Viewer | null>(null);
@@ -637,10 +646,55 @@ export function EarthGlobe3D({
     if (!orbitsEnabled) return;
 
     const sats = [
-      { id: "orbit-iss", name: "ISS [SIMULATED]", alt: 418000, inc: 51.6, color: "#20A69A", phase: 20 },
+      ...(liveIss
+        ? []
+        : [{ id: "orbit-iss", name: "ISS [SIMULATED]", alt: 418000, inc: 51.6, color: "#20A69A", phase: 20 }]),
       { id: "orbit-s2a", name: "SENTINEL-2A [SIMULATED]", alt: 786000, inc: 98.5, color: "#2878C7", phase: 110 },
       { id: "orbit-s5p", name: "SENTINEL-5P [SIMULATED]", alt: 824000, inc: 98.7, color: "#E5AD43", phase: 210 },
     ];
+
+    if (liveIss) {
+      const issSegments = buildOrbitSegments(liveIss.altitudeKm * 1000, 51.6, liveIss.lon);
+      issSegments.forEach((coords, segIdx) => {
+        const lineId = `live-iss-path-${segIdx}`;
+        viewer.entities.add({
+          id: lineId,
+          polyline: {
+            positions: Cesium.Cartesian3.fromDegreesArrayHeights(coords),
+            width: 1.8,
+            arcType: Cesium.ArcType.NONE,
+            material: Cesium.Color.fromCssColorString("#20A69A").withAlpha(0.75),
+          },
+        });
+        orbitIdsRef.current.push(lineId);
+      });
+
+      const issId = "live-iss-sat";
+      const issLabel = `ISS (LIVE) • ${liveIss.altitudeKm.toFixed(0)} km • ${Math.round(liveIss.velocityKmh).toLocaleString()} km/h`;
+      viewer.entities.add({
+        id: issId,
+        name: issLabel,
+        position: Cesium.Cartesian3.fromDegrees(liveIss.lon, liveIss.lat, liveIss.altitudeKm * 1000),
+        point: {
+          pixelSize: 10,
+          color: Cesium.Color.fromCssColorString("#20A69A"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+        },
+        label: orbitLabelsEnabled
+          ? {
+              text: issLabel,
+              font: "700 10px JetBrains Mono, monospace",
+              fillColor: Cesium.Color.fromCssColorString("#5eead4"),
+              outlineColor: Cesium.Color.BLACK,
+              outlineWidth: 2,
+              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+              pixelOffset: new Cesium.Cartesian2(0, -16),
+            }
+          : undefined,
+      });
+      orbitIdsRef.current.push(issId);
+    }
 
     sats.forEach((s) => {
       const segments = buildOrbitSegments(s.alt, s.inc, s.phase);
@@ -686,7 +740,7 @@ export function EarthGlobe3D({
         orbitIdsRef.current.push(ptId);
       }
     });
-  }, [orbitsEnabled, orbitLabelsEnabled]);
+  }, [orbitsEnabled, orbitLabelsEnabled, liveIss]);
 
   // Camera FlyTo
   useEffect(() => {
