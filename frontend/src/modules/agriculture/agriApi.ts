@@ -640,22 +640,24 @@ export function buildMultilingualBriefing(
   lang: BriefingLang,
   crop: CropProfile,
   locationName: string,
+  farmAreaAcres: number,
   modis: ModisNdviResult | null,
   meteo: OpenMeteoLiveResult | null,
   schedule: OpenMeteoDayRow[]
 ): string[] {
   const ndviStr = modis ? `${modis.ndvi} (${modis.status})` : "unavailable";
   const smStr = meteo ? `${meteo.currentSoilMoisturePct}%` : "unavailable";
+  const vpdStr = meteo ? `${meteo.vpdKpa} kPa` : "—";
   const rain7d = Number(schedule.reduce((s, d) => s + d.precipMm, 0).toFixed(1));
   const today = schedule[0];
 
   if (lang === "mr") {
     return [
-      `${locationName} येथील ${crop.name} पिकाचा उपग्रह NDVI ${ndviStr} आहे आणि जमिनीतील ओलावा ${smStr} आहे.`,
+      `${locationName} येथील ${farmAreaAcres} एकर ${crop.name} पिकाचा उपग्रह NDVI ${ndviStr}, जमिनीतील ओलावा ${smStr} आणि VPD ${vpdStr} आहे.`,
       today
         ? today.skipIrrigation
-          ? `आज पाणी देणे टाळा — पावसामुळे पिकाची पाण्याची गरज पूर्ण होत आहे (${today.litersSavedForFarm.toLocaleString()} लिटर बचत).`
-          : `आज ${crop.name} पिकासाठी ${today.netDeficitMm} मिमी (${today.litersPerAcre.toLocaleString()} लिटर/एकर) सिंचन करा.`
+          ? `आज पाणी देणे टाळा — पावसामुळे पिकाची गरज पूर्ण होत आहे (${today.litersSavedForFarm.toLocaleString()} लिटर बचत).`
+          : `आज ${crop.name} पिकासाठी ${today.netDeficitMm} मिमी (${today.litersForFarm.toLocaleString()} लिटर एकूण) सिंचन करा.`
         : `आजचा सिंचन अंदाज उपलब्ध नाही.`,
       `पुढील ७ दिवसांत एकूण ${rain7d} मिमी पावसाचा अंदाज आहे; ${today?.heatAlert ? "दुपारचे तापमान ३५°C पेक्षा जास्त असल्याने सकाळी लवकर पाणी द्या." : "हवामानानुसार फवारणीचे नियोजन करा."}`,
     ];
@@ -663,22 +665,22 @@ export function buildMultilingualBriefing(
 
   if (lang === "hi") {
     return [
-      `${locationName} में ${crop.name} फसल का लाइव सैटेलाइट NDVI ${ndviStr} है और जड़ क्षेत्र की नमी ${smStr} है।`,
+      `${locationName} में ${farmAreaAcres} एकड़ ${crop.name} फसल का लाइव सैटेलाइट NDVI ${ndviStr}, जड़ नमी ${smStr} और VPD ${vpdStr} है।`,
       today
         ? today.skipIrrigation
-          ? `आज सिंचाई रोकें — बारिश से फसल की पानी की जरूरत पूरी हो रही है (${today.litersSavedForFarm.toLocaleString()} लीटर बचत)।`
-          : `आज ${crop.name} के लिए ${today.netDeficitMm} मिमी (${today.litersPerAcre.toLocaleString()} लीटर/एकड़) सिंचाई करें।`
+          ? `आज सिंचाई रोकें — बारिश से फसल की जरूरत पूरी हो रही है (${today.litersSavedForFarm.toLocaleString()} लीटर बचत)।`
+          : `आज ${crop.name} के लिए ${today.netDeficitMm} मिमी (${today.litersForFarm.toLocaleString()} लीटर कुल) सिंचाई करें।`
         : `आज का सिंचाई पूर्वानुमान उपलब्ध नहीं है।`,
       `अगले 7 दिनों में कुल ${rain7d} मिमी बारिश का अनुमान है; ${today?.heatAlert ? "तापमान 35°C से अधिक होने के कारण सुबह जल्दी सिंचाई करें।" : "मौसम के अनुसार स्प्रे और खाद की योजना बनाएं।"}`,
     ];
   }
 
   return [
-    `Your ${crop.name} field in ${locationName} has a live MODIS NDVI of ${ndviStr} and root-zone soil moisture at ${smStr}.`,
+    `Your ${farmAreaAcres}-acre ${crop.name} plot in ${locationName} has a live MODIS NDVI of ${ndviStr}, root-zone soil moisture at ${smStr}, and VPD of ${vpdStr}.`,
     today
       ? today.skipIrrigation
-        ? `Skip irrigation today — forecast rain covers crop water demand, saving ${today.litersSavedForFarm.toLocaleString()} liters.`
-        : `Apply ${today.netDeficitMm} mm (${today.litersPerAcre.toLocaleString()} L/acre) today to match ${crop.name} evapotranspiration.`
+        ? `Skip irrigation today — forecast rain covers crop demand, saving ${today.litersSavedForFarm.toLocaleString()} liters across ${farmAreaAcres} acres.`
+        : `Apply ${today.netDeficitMm} mm (${today.litersForFarm.toLocaleString()} L total / ${today.litersPerAcre.toLocaleString()} L/ac) today for ${crop.name}.`
       : `Today's irrigation forecast is currently unavailable.`,
     `7-day total forecast rainfall is ${rain7d} mm. ${today?.heatAlert ? "Daytime heat exceeds 35°C — irrigate early morning to reduce evaporation loss." : today?.fieldAdvisory || ""}`,
   ];
