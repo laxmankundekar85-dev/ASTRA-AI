@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AlertTriangle, ImageUp, Layers, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ImageUp, Layers, RefreshCw } from "lucide-react";
 
 export interface PixelBreakdown {
   vegetationPct: number;
@@ -7,11 +7,6 @@ export interface PixelBreakdown {
   burnedPct: number;
   barePct: number;
   severity: "CRITICAL" | "HIGH" | "MODERATE" | "LOW";
-}
-
-interface VisionVerdict {
-  isAerial: boolean;
-  detected: string;
 }
 
 const AERIAL_ALLOWLIST = [
@@ -33,9 +28,45 @@ const AERIAL_ALLOWLIST = [
   "suspension bridge",
   "mountain",
   "glacier",
-  "iceberg",
-  "rapids",
   "maze",
+];
+
+const NON_AERIAL_BLOCKLIST = [
+  "stage",
+  "cinema",
+  "theater",
+  "theatre",
+  "auditorium",
+  "podium",
+  "suit",
+  "gown",
+  "person",
+  "groom",
+  "academic",
+  "carton",
+  "packet",
+  "book",
+  "screen",
+  "monitor",
+  "table",
+  "chair",
+  "envelope",
+  "menu",
+  "web site",
+  "bottle",
+  "jersey",
+  "comic",
+  "binder",
+  "box",
+  "laptop",
+  "desk",
+  "library",
+  "church",
+  "palace",
+  "restaurant",
+  "spotlight",
+  "microphone",
+  "scoreboard",
 ];
 
 let cachedModelPromise: Promise<any> | null = null;
@@ -43,81 +74,13 @@ let cachedModelPromise: Promise<any> | null = null;
 async function getMobileNetModel() {
   if (!cachedModelPromise) {
     cachedModelPromise = (async () => {
-      await import("@tensorflow/tfjs");
+      const tf = await import("@tensorflow/tfjs");
+      await tf.ready();
       const mobilenet = await import("@tensorflow-models/mobilenet");
       return mobilenet.load({ version: 2, alpha: 1.0 });
     })();
   }
   return cachedModelPromise;
-}
-
-async function tryGeminiAerialValidation(
-  compressedDataUrl: string
-): Promise<VisionVerdict | null> {
-  const apiKey = (import.meta.env.VITE_GEMINI_API_KEY || "").trim();
-  if (!apiKey) return null;
-
-  try {
-    const base64 = compressedDataUrl.split(",")[1];
-    if (!base64) return null;
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: 'Is this a top-down satellite, drone, or aerial photograph of outdoor terrain, buildings, water, or a disaster zone? Reply ONLY JSON: {"isAerial": boolean, "detected": string}',
-                },
-                { inline_data: { mime_type: "image/jpeg", data: base64 } },
-              ],
-            },
-          ],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
-      }
-    );
-    if (!resp.ok) return null;
-    const json = await resp.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) return null;
-    const parsed = JSON.parse(text);
-    if (typeof parsed?.isAerial === "boolean") {
-      return {
-        isAerial: parsed.isAerial,
-        detected: String(parsed.detected || "Non-aerial image"),
-      };
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-async function runMobileNetGatekeeper(img: HTMLImageElement): Promise<VisionVerdict> {
-  try {
-    const model = await getMobileNetModel();
-    const predictions: Array<{ className: string; probability: number }> = await model.classify(img, 3);
-    if (!predictions || predictions.length === 0) {
-      return { isAerial: false, detected: "unrecognized object" };
-    }
-    const topPrediction = predictions[0].className;
-    const matched = predictions.some((p) => {
-      const lower = p.className.toLowerCase();
-      return AERIAL_ALLOWLIST.some((kw) => lower.includes(kw));
-    });
-    return {
-      isAerial: matched,
-      detected: topPrediction,
-    };
-  } catch {
-    // Fail-closed: if classifier cannot confirm outdoor/aerial imagery, reject
-    return { isAerial: false, detected: "unverified image (Vision AI unavailable)" };
-  }
 }
 
 export function DamagePixelEstimator({
@@ -130,7 +93,9 @@ export function DamagePixelEstimator({
   const [showMask, setShowMask] = useState(true);
   const [stats, setStats] = useState<PixelBreakdown | null>(null);
   const [validating, setValidating] = useState(false);
-  const [rejectedLabel, setRejectedLabel] = useState<string | null>(null);
+  const [rejectedInfo, setRejectedInfo] = useState<{ label: string; confidence: number } | null>(null);
+  const [approvedLabel, setApprovedLabel] = useState<string | null>(null);
+  const [modelError, setModelError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -141,42 +106,77 @@ export function DamagePixelEstimator({
       setImageUrl(dataUrl);
       setStats(null);
       setMaskUrl(null);
-      setRejectedLabel(null);
+      setRejectedInfo(null);
+      setApprovedLabel(null);
+      setModelError(null);
       setValidating(true);
       onAnalysisComplete?.(null);
 
       const img = new Image();
       img.onload = async () => {
-        const w = Math.min(320, img.width || 320);
-        const h = Math.max(180, Math.round((img.height / Math.max(1, img.width)) * w));
-        const canvas = canvasRef.current || document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
+        try {
+          if (typeof img.decode === "function") {
+            await img.decode().catch(() => {});
+          }
+        } catch {
+          // ignore decode error if image already loaded
+        }
+
+        let predictions: Array<{ className: string; probability: number }> = [];
+        try {
+          const model = await getMobileNetModel();
+          predictions = await model.classify(img, 5);
+        } catch (err) {
+          console.error("MobileNet Vision AI load/classify error:", err);
+          cachedModelPromise = null;
           setValidating(false);
-          setRejectedLabel("canvas initialization error");
+          setModelError("Vision AI model failed to load — check console/network and retry");
+          onAnalysisComplete?.(null);
           return;
         }
 
-        ctx.drawImage(img, 0, 0, w, h);
-
-        // 1. Real AI Vision Gatekeeper (Gemini Vision if key set -> else lazy-loaded TensorFlow MobileNet)
-        const compressedJpeg = canvas.toDataURL("image/jpeg", 0.75);
-        const geminiVerdict = await tryGeminiAerialValidation(compressedJpeg);
-        const verdict = geminiVerdict ?? (await runMobileNetGatekeeper(img));
-
         setValidating(false);
 
-        if (!verdict.isAerial) {
-          setRejectedLabel(verdict.detected);
+        if (!predictions || predictions.length === 0) {
+          setRejectedInfo({ label: "unrecognized scene", confidence: 0 });
+          onAnalysisComplete?.(null);
+          return;
+        }
+
+        const top = predictions[0];
+        const topLabel = top.className;
+        const topConfidence = Math.round((top.probability || 0) * 100);
+
+        const hasBlocked = predictions.some((p) => {
+          const lower = p.className.toLowerCase();
+          return NON_AERIAL_BLOCKLIST.some((blk) => lower.includes(blk));
+        });
+
+        const matchedAerial = predictions.find((p) => {
+          const lower = p.className.toLowerCase();
+          return AERIAL_ALLOWLIST.some((kw) => lower.includes(kw));
+        });
+
+        if (hasBlocked || !matchedAerial) {
+          setRejectedInfo({ label: topLabel, confidence: topConfidence });
           setStats(null);
           setMaskUrl(null);
           onAnalysisComplete?.(null);
           return;
         }
 
-        // 2. Confirmed aerial/terrain imagery -> run pixel damage classifier & heat-mask overlay
+        // Approved aerial/terrain imagery -> run pixel damage classifier & heat-mask overlay
+        setApprovedLabel(`${matchedAerial.className} (${Math.round((matchedAerial.probability || 0) * 100)}%)`);
+
+        const w = Math.min(320, img.width || 320);
+        const h = Math.max(180, Math.round((img.height / Math.max(1, img.width)) * w));
+        const canvas = canvasRef.current || document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        ctx.drawImage(img, 0, 0, w, h);
         const frame = ctx.getImageData(0, 0, w, h);
         const d = frame.data;
         const maskFrame = ctx.createImageData(w, h);
@@ -256,12 +256,30 @@ export function DamagePixelEstimator({
             Client-Side Drone / Satellite Damage Pixel Estimator
           </h2>
           <p className="text-[11px] text-[#536579]">
-            Fail-closed AI Vision Gatekeeper (TensorFlow MobileNet / Gemini Vision) + HTML5 &lt;canvas&gt; damage pixel classifier
+            Strict Fail-Closed TensorFlow MobileNet Vision Gatekeeper + HTML5 &lt;canvas&gt; damage pixel classifier
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {maskUrl && !rejectedLabel && (
+        <div className="flex flex-wrap items-center gap-2">
+          {validating && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#2878C7]/15 text-[#0868C5] text-[11px] font-semibold">
+              <RefreshCw className="w-3 h-3 animate-spin" />
+              Verifying with TensorFlow MobileNet...
+            </span>
+          )}
+          {rejectedInfo && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D95C63]/15 text-[#B4383F] text-[11px] font-semibold">
+              <AlertTriangle className="w-3 h-3" />
+              Blocked by Vision AI: {rejectedInfo.label} ({rejectedInfo.confidence}%)
+            </span>
+          )}
+          {approvedLabel && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#269B70]/15 text-[#1D7D59] text-[11px] font-semibold">
+              <CheckCircle2 className="w-3 h-3" />
+              Verified Aerial/Terrain ({approvedLabel})
+            </span>
+          )}
+          {maskUrl && approvedLabel && (
             <button
               type="button"
               onClick={() => setShowMask((m) => !m)}
@@ -293,9 +311,23 @@ export function DamagePixelEstimator({
       {imageUrl && validating ? (
         <div className="p-6 rounded-xl border border-[#D8E1EB] bg-[#F7F9FC] flex items-center justify-center gap-2.5 text-xs font-medium text-[#172B43]">
           <RefreshCw className="w-4 h-4 animate-spin text-[#2878C7]" />
-          Verifying aerial imagery with Vision AI...
+          Verifying with TensorFlow MobileNet...
         </div>
-      ) : imageUrl && rejectedLabel ? (
+      ) : imageUrl && modelError ? (
+        <div className="p-4 rounded-xl bg-[#D95C63]/10 border border-[#D95C63]/40 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#B4383F]">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {modelError}
+          </div>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="px-3.5 py-1.5 rounded-xl bg-[#D95C63] hover:bg-[#B4383F] text-white text-xs font-semibold"
+          >
+            Retry Upload
+          </button>
+        </div>
+      ) : imageUrl && rejectedInfo ? (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
           <div className="md:col-span-5 relative rounded-xl overflow-hidden border border-[#D95C63]/40 bg-[#0F172A] h-[220px]">
             <img src={imageUrl} alt="Rejected non-aerial upload" className="w-full h-full object-contain" />
@@ -306,7 +338,7 @@ export function DamagePixelEstimator({
               Upload Rejected — Non-Aerial Image Detected
             </div>
             <p className="text-xs text-[#172B43] leading-relaxed">
-              AI Vision detected: &ldquo;<strong>{rejectedLabel}</strong>&rdquo; (not satellite or drone terrain). Please upload a valid top-down aerial or satellite image.
+              Vision AI detected: &ldquo;<strong>{rejectedInfo.label} ({rejectedInfo.confidence}%)</strong>&rdquo; — Not satellite or aerial imagery.
             </p>
             <button
               type="button"
@@ -317,7 +349,7 @@ export function DamagePixelEstimator({
             </button>
           </div>
         </div>
-      ) : imageUrl && stats ? (
+      ) : imageUrl && stats && approvedLabel ? (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
           <div className="md:col-span-6 relative rounded-xl overflow-hidden border border-[#D8E1EB] bg-[#061321] h-[220px]">
             <img src={imageUrl} alt="Uploaded aerial" className="w-full h-full object-cover" />
@@ -355,7 +387,7 @@ export function DamagePixelEstimator({
         </div>
       ) : (
         <div className="p-6 rounded-xl border border-dashed border-[#D8E1EB] bg-[#F7F9FC] text-center text-xs text-[#536579]">
-          Upload any drone, aerial, or satellite JPG/PNG image to verify with AI Vision and compute real pixel-level damage percentages.
+          Upload any drone, aerial, or satellite JPG/PNG image to verify with TensorFlow MobileNet and compute real pixel-level damage percentages.
         </div>
       )}
     </div>
