@@ -279,6 +279,24 @@ export function MissionLayout({ children }: { children: ReactNode }) {
           </nav>
         </div>
 
+        <div className="px-3 pt-2 border-t border-[#1E3B5A]">
+          <NavLink
+            to="/settings"
+            onClick={() => setSidebarOpen(false)}
+            title={collapsed ? "Settings" : undefined}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
+                isActive
+                  ? "bg-gradient-to-r from-[#2878C7] to-[#20A69A] text-white shadow-md shadow-[#0868C5]/25"
+                  : "text-[#CBD5E1] hover:text-white hover:bg-[#17314D]"
+              }`
+            }
+          >
+            <Settings className="w-4 h-4 shrink-0" />
+            {!collapsed && <span className="truncate">Settings</span>}
+          </NavLink>
+        </div>
+
         {!collapsed && (
           <div className="p-3.5 m-3 rounded-xl bg-[#17314D] border border-[#27496D] text-[11px]">
             <div className="flex items-center justify-between text-white font-medium">
