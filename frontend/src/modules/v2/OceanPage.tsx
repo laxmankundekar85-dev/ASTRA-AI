@@ -807,18 +807,23 @@ export function OceanPage() {
         <span className="font-semibold text-[#172B43]">Live Provider Status</span>
         <div className="flex flex-wrap items-center gap-2.5">
           {[
-            { name: "Open-Meteo Marine", ok: Boolean(marineState.data), loading: marineState.loading },
-            { name: "NASA GIBS Ocean (MUR SST / MODIS)", ok: gibsLayer !== "none", loading: false },
-            { name: "Open-Meteo Offshore Wind", ok: Boolean(windState.data), loading: windState.loading },
+            { name: "Open-Meteo Marine", state: marineState.loading ? "loading" : marineState.data ? "ok" : "err" },
+            {
+              name: gibsLayer === "none" ? "NASA GIBS Ocean (Standby)" : "NASA GIBS Ocean (MUR SST / MODIS)",
+              state: gibsLayer === "none" ? "standby" : "ok",
+            },
+            { name: "Open-Meteo Offshore Wind", state: windState.loading ? "loading" : windState.data ? "ok" : "err" },
           ].map((p) => (
             <div
               key={p.name}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F7F9FC] border border-[#D8E1EB]"
             >
-              {p.loading ? (
+              {p.state === "loading" ? (
                 <RefreshCw className="w-3 h-3 animate-spin text-[#2878C7]" />
-              ) : p.ok ? (
+              ) : p.state === "ok" ? (
                 <CheckCircle2 className="w-3 h-3 text-[#269B70]" />
+              ) : p.state === "standby" ? (
+                <span className="w-2.5 h-2.5 rounded-full bg-[#94A3B8]" />
               ) : (
                 <AlertTriangle className="w-3 h-3 text-[#D95C63]" />
               )}
