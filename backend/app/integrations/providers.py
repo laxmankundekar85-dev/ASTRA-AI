@@ -178,13 +178,23 @@ class NASADataProvider(BaseDataProvider):
                         for day_list in raw.get("near_earth_objects", {}).values():
                             for obj in day_list:
                                 approach = (obj.get("close_approach_data") or [{}])[0]
+                                diam_m = obj.get("estimated_diameter", {}).get("meters", {})
+                                miss = approach.get("miss_distance", {})
+                                vel = approach.get("relative_velocity", {})
                                 neos.append(
                                     {
                                         "id": obj.get("id"),
                                         "name": obj.get("name"),
                                         "hazardous": obj.get("is_potentially_hazardous_asteroid"),
-                                        "miss_distance_km": approach.get("miss_distance", {}).get("kilometers"),
-                                        "velocity_kph": approach.get("relative_velocity", {}).get("kilometers_per_hour"),
+                                        "is_potentially_hazardous_asteroid": obj.get("is_potentially_hazardous_asteroid"),
+                                        "miss_distance_km": miss.get("kilometers"),
+                                        "miss_distance_lunar": miss.get("lunar"),
+                                        "velocity_kph": vel.get("kilometers_per_hour"),
+                                        "velocity_kps": vel.get("kilometers_per_second"),
+                                        "close_approach_date": approach.get("close_approach_date_full") or approach.get("close_approach_date"),
+                                        "diameter_min_m": diam_m.get("estimated_diameter_min"),
+                                        "diameter_max_m": diam_m.get("estimated_diameter_max"),
+                                        "absolute_magnitude_h": obj.get("absolute_magnitude_h"),
                                     }
                                 )
                                 if len(neos) >= limit:
