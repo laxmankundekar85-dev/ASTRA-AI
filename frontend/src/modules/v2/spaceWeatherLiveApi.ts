@@ -122,36 +122,60 @@ function safeFloat(val: unknown): number | null {
 }
 
 function parsePlasma(raw: any): Array<{ timeTag: string; density: number; speed: number; temp: number }> {
-  if (!Array.isArray(raw) || raw.length < 2) return [];
-  const rows = raw.slice(1);
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  // Supports both new RTSW object arrays (rtsw_wind_1m.json) and legacy 2D arrays
+  const isObjectArray = !Array.isArray(raw[0]) && typeof raw[0] === "object";
+  const rows = isObjectArray ? raw : raw.slice(1);
   const out: Array<{ timeTag: string; density: number; speed: number; temp: number }> = [];
+
   for (const r of rows) {
-    const timeTag = String(r?.[0] || "");
-    const density = safeFloat(r?.[1]);
-    const speed = safeFloat(r?.[2]);
-    const temp = safeFloat(r?.[3]);
-    if (!timeTag || speed === null || speed <= 0 || density === null) continue;
-    out.push({
-      timeTag,
-      density,
-      speed,
-      temp: temp ?? 0,
-    });
+    if (isObjectArray) {
+      if (r?.active === false) continue;
+      const timeTag = String(r?.time_tag || "");
+      const speed = safeFloat(r?.proton_speed);
+      const density = safeFloat(r?.proton_density);
+      const temp = safeFloat(r?.proton_temperature);
+      if (!timeTag || speed === null || speed <= 0 || density === null) continue;
+      out.push({ timeTag, density, speed, temp: temp ?? 0 });
+    } else {
+      const timeTag = String(r?.[0] || "");
+      const density = safeFloat(r?.[1]);
+      const speed = safeFloat(r?.[2]);
+      const temp = safeFloat(r?.[3]);
+      if (!timeTag || speed === null || speed <= 0 || density === null) continue;
+      out.push({ timeTag, density, speed, temp: temp ?? 0 });
+    }
   }
+
+  out.sort((a, b) => a.timeTag.localeCompare(b.timeTag));
   return out;
 }
 
 function parseMag(raw: any): Array<{ timeTag: string; bz: number; bt: number }> {
-  if (!Array.isArray(raw) || raw.length < 2) return [];
-  const rows = raw.slice(1);
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  // Supports both new RTSW object arrays (rtsw_mag_1m.json) and legacy 2D arrays
+  const isObjectArray = !Array.isArray(raw[0]) && typeof raw[0] === "object";
+  const rows = isObjectArray ? raw : raw.slice(1);
   const out: Array<{ timeTag: string; bz: number; bt: number }> = [];
+
   for (const r of rows) {
-    const timeTag = String(r?.[0] || "");
-    const bz = safeFloat(r?.[3]);
-    const bt = safeFloat(r?.[6]);
-    if (!timeTag || bz === null || bt === null) continue;
-    out.push({ timeTag, bz, bt });
+    if (isObjectArray) {
+      if (r?.active === false) continue;
+      const timeTag = String(r?.time_tag || "");
+      const bz = safeFloat(r?.bz_gsm);
+      const bt = safeFloat(r?.bt);
+      if (!timeTag || bz === null || bt === null) continue;
+      out.push({ timeTag, bz, bt });
+    } else {
+      const timeTag = String(r?.[0] || "");
+      const bz = safeFloat(r?.[3]);
+      const bt = safeFloat(r?.[6]);
+      if (!timeTag || bz === null || bt === null) continue;
+      out.push({ timeTag, bz, bt });
+    }
   }
+
+  out.sort((a, b) => a.timeTag.localeCompare(b.timeTag));
   return out;
 }
 
@@ -214,8 +238,8 @@ function parseAlerts(raw: any): SwpcAlertItem[] {
 export async function fetchLiveSpaceWeather(): Promise<LiveSpaceWeatherData> {
   const [kpRes, plasmaRes, magRes, scalesRes, xrayRes, alertsRes] = await Promise.allSettled([
     fetchJsonWithTimeout("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"),
-    fetchJsonWithTimeout("https://services.swpc.noaa.gov/products/solar-wind/plasma-1-day.json"),
-    fetchJsonWithTimeout("https://services.swpc.noaa.gov/products/solar-wind/mag-1-day.json"),
+    fetchJsonWithTimeout("https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json", 14000),
+    fetchJsonWithTimeout("https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json", 14000),
     fetchJsonWithTimeout("https://services.swpc.noaa.gov/products/noaa-scales.json"),
     fetchJsonWithTimeout("https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json"),
     fetchJsonWithTimeout("https://services.swpc.noaa.gov/products/alerts.json"),
@@ -257,10 +281,11 @@ export async function fetchLiveSpaceWeather(): Promise<LiveSpaceWeatherData> {
     ]);
 
     if (!latestPlasma && speedSumRes.status === "fulfilled" && speedSumRes.value) {
-      const windSpeed = safeFloat(speedSumRes.value?.WindSpeed);
+      const row = Array.isArray(speedSumRes.value) ? speedSumRes.value[0] : speedSumRes.value;
+      const windSpeed = safeFloat(row?.proton_speed ?? row?.WindSpeed);
       if (windSpeed !== null && windSpeed > 0) {
         latestPlasma = {
-          timeTag: String(speedSumRes.value?.TimeStamp || new Date().toISOString()),
+          timeTag: String(row?.time_tag || row?.TimeStamp || new Date().toISOString()),
           density: null,
           speed: windSpeed,
           temp: 0,
@@ -269,11 +294,12 @@ export async function fetchLiveSpaceWeather(): Promise<LiveSpaceWeatherData> {
     }
 
     if (!latestMag && magSumRes.status === "fulfilled" && magSumRes.value) {
-      const bzSum = safeFloat(magSumRes.value?.Bz);
-      const btSum = safeFloat(magSumRes.value?.Bt);
+      const row = Array.isArray(magSumRes.value) ? magSumRes.value[0] : magSumRes.value;
+      const bzSum = safeFloat(row?.bz_gsm ?? row?.Bz);
+      const btSum = safeFloat(row?.bt ?? row?.Bt);
       if (bzSum !== null && btSum !== null) {
         latestMag = {
-          timeTag: String(magSumRes.value?.TimeStamp || new Date().toISOString()),
+          timeTag: String(row?.time_tag || row?.TimeStamp || new Date().toISOString()),
           bz: bzSum,
           bt: btSum,
         };
