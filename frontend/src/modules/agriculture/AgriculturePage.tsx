@@ -641,16 +641,16 @@ export function AgriculturePage() {
                 <table className="w-full text-xs text-left border-collapse">
                   <thead className="bg-slate-50 text-[#536579] border-b border-slate-200">
                     <tr>
-                      <th className="px-3 py-2.5 border-r border-slate-200 last:border-r-0 whitespace-nowrap font-semibold">
+                      <th className="px-2.5 py-2 border-r border-slate-200 whitespace-nowrap font-semibold">
                         Day
                       </th>
-                      <th className="px-3 py-2.5 border-r border-slate-200 last:border-r-0 whitespace-nowrap font-semibold">
+                      <th className="px-2.5 py-2 border-r border-slate-200 whitespace-nowrap font-semibold">
                         Rain / Prob / ET0 / Max
                       </th>
-                      <th className="px-3 py-2.5 border-r border-slate-200 last:border-r-0 whitespace-nowrap font-semibold">
+                      <th className="px-2.5 py-2 border-r border-slate-200 whitespace-nowrap font-semibold">
                         Irrigation Decision
                       </th>
-                      <th className="px-3 py-2.5 border-r border-slate-200 last:border-r-0 font-semibold">
+                      <th className="px-2.5 py-2 min-w-[180px] font-semibold">
                         Field Advisory
                       </th>
                     </tr>
@@ -658,15 +658,15 @@ export function AgriculturePage() {
                   <tbody>
                     {schedule.map((row) => (
                       <tr key={row.date} className="odd:bg-white even:bg-slate-50/40 hover:bg-slate-50/80 transition">
-                        <td className="px-3 py-2.5 border-b border-r border-slate-200 last:border-r-0 font-mono font-semibold text-[#0868C5] whitespace-nowrap">
+                        <td className="px-2.5 py-2 border-b border-r border-slate-200 font-mono font-semibold text-[#0868C5] whitespace-nowrap">
                           {row.dayLabel}
                         </td>
-                        <td className="px-3 py-2.5 border-b border-r border-slate-200 last:border-r-0 font-mono text-[11px] text-[#536579] whitespace-nowrap">
+                        <td className="px-2.5 py-2 border-b border-r border-slate-200 font-mono text-[11px] text-[#536579] whitespace-nowrap">
                           {row.precipMm}mm ({row.precipProbPct}%) / {row.et0Mm}mm / {row.tempMaxC}°C
                         </td>
-                        <td className="px-3 py-2.5 border-b border-r border-slate-200 last:border-r-0 whitespace-nowrap">
+                        <td className="px-2.5 py-2 border-b border-r border-slate-200 whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                               row.skipIrrigation
                                 ? "bg-[#269B70]/15 text-[#1D7D59]"
                                 : row.heatAlert
@@ -677,7 +677,7 @@ export function AgriculturePage() {
                             {row.decisionLabel}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 border-b border-r border-slate-200 last:border-r-0 text-[#536579]">
+                        <td className="px-2.5 py-2 border-b border-slate-200 min-w-[180px] text-[#536579] leading-snug">
                           {row.fieldAdvisory}
                         </td>
                       </tr>

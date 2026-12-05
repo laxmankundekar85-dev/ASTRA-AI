@@ -292,12 +292,12 @@ export function buildDynamic7DaySchedule(
     });
 
     const decisionLabel = skipIrrigation
-      ? `SKIP IRRIGATION — Rain covers ET0 (${litersSavedForFarm.toLocaleString()} L saved)`
+      ? `SKIP IRRIGATION (${litersSavedForFarm.toLocaleString()} L saved)`
       : `Irrigate ${netDeficitMm} mm (${litersPerAcre.toLocaleString()} L/ac)`;
 
     let fieldAdvisory = "";
     if (skipIrrigation) {
-      fieldAdvisory = "Hold foliar sprays (wash-off risk)";
+      fieldAdvisory = "Rain covers ET0 — Hold foliar sprays (wash-off risk)";
     } else if (heatAlert) {
       fieldAdvisory = "Heat-stress alert: irrigate early morning";
     } else if (d.precipProbPct >= 50) {
