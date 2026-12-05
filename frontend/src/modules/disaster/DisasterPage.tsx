@@ -92,6 +92,7 @@ export function DisasterPage() {
   // Filters & Map controls
   const [hazardFilter, setHazardFilter] = useState<HazardFilter>("all");
   const [regionScope, setRegionScope] = useState<RegionScope>("global");
+  const [regionSwitchNote, setRegionSwitchNote] = useState<string>("");
   const [gibsLayer, setGibsLayer] = useState<DisasterGibsLayerId>("fires");
   const [gibsDate, setGibsDate] = useState(DEFAULT_DISASTER_GIBS_DATE);
   const [gibsOpacity, setGibsOpacity] = useState(0.6);
@@ -251,8 +252,46 @@ export function DisasterPage() {
     }
   }, [filteredEvents, selectedEvent, selectIncident]);
 
+  const hazardCounts = useMemo(() => {
+    const scopeEvents =
+      regionScope === "south_asia"
+        ? allEvents.filter((ev) => isInSouthAsia(ev.latitude, ev.longitude))
+        : allEvents;
+    return {
+      all: scopeEvents.length,
+      wildfire: scopeEvents.filter((e) => e.category === "wildfire").length,
+      earthquake: scopeEvents.filter((e) => e.category === "earthquake").length,
+      storm: scopeEvents.filter((e) => e.category === "storm").length,
+      flood: scopeEvents.filter((e) => e.category === "flood").length,
+    };
+  }, [allEvents, regionScope]);
+
+  const handleHazardFilterClick = (filterId: HazardFilter) => {
+    setHazardFilter(filterId);
+    setRegionSwitchNote("");
+
+    let nextScope = regionScope;
+    let matches = allEvents.filter((ev) => {
+      if (filterId !== "all" && ev.category !== filterId) return false;
+      if (nextScope === "south_asia" && !isInSouthAsia(ev.latitude, ev.longitude)) return false;
+      return true;
+    });
+
+    if (matches.length === 0 && regionScope === "south_asia") {
+      nextScope = "global";
+      setRegionScope("global");
+      setRegionSwitchNote("0 in India — switched to Global view");
+      matches = allEvents.filter((ev) => filterId === "all" || ev.category === filterId);
+    }
+
+    if (matches.length > 0) {
+      selectIncident(matches[0], 5.5);
+    }
+  };
+
   const handleRegionChange = (scope: RegionScope) => {
     setRegionScope(scope);
+    setRegionSwitchNote("");
     if (scope === "south_asia") {
       setMapView({ center: [78.96, 21.5], zoom: 4.5 });
     } else {
@@ -425,17 +464,17 @@ export function DisasterPage() {
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                ["all", "All Hazards"],
-                ["wildfire", "Wildfires"],
-                ["earthquake", "Earthquakes"],
-                ["storm", "Storms"],
-                ["flood", "Floods"],
+                ["all", `All Hazards (${hazardCounts.all})`],
+                ["wildfire", `Wildfires (${hazardCounts.wildfire})`],
+                ["earthquake", `Earthquakes (${hazardCounts.earthquake})`],
+                ["storm", `Storms (${hazardCounts.storm})`],
+                ["flood", `Floods (${hazardCounts.flood})`],
               ] as Array<[HazardFilter, string]>
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
-                onClick={() => setHazardFilter(id)}
+                onClick={() => handleHazardFilterClick(id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
                   hazardFilter === id
                     ? "bg-[#10243A] text-white border-[#10243A]"
@@ -510,6 +549,12 @@ export function DisasterPage() {
             </form>
           </div>
         </div>
+
+        {regionSwitchNote && (
+          <div className="text-[11px] font-semibold text-[#0868C5] bg-[#2878C7]/10 border border-[#2878C7]/30 rounded-lg px-3 py-1.5 inline-block">
+            {regionSwitchNote}
+          </div>
+        )}
 
         {(eonetState.error || usgsState.error) && (
           <div className="flex flex-wrap gap-3">

@@ -58,12 +58,20 @@ export const DISASTER_GIBS_LAYERS: Array<{
   id: Exclude<DisasterGibsLayerId, "none">;
   label: string;
   maxzoom: number;
+  legendTitle: string;
+  legendGradient: string;
+  legendMin: string;
+  legendMax: string;
   buildUrl: (d: string) => string;
 }> = [
   {
     id: "true_color",
     label: "NASA VIIRS SNPP True Color",
     maxzoom: 9,
+    legendTitle: "VIIRS SNPP True Color",
+    legendGradient: "linear-gradient(90deg, #0f172a 0%, #3f6212 55%, #f8fafc 100%)",
+    legendMin: "Ocean / Shadow",
+    legendMax: "Land / Cloud",
     buildUrl: (d) =>
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
   },
@@ -71,6 +79,10 @@ export const DISASTER_GIBS_LAYERS: Array<{
     id: "fires",
     label: "Active Fires / Thermal Anomalies",
     maxzoom: 9,
+    legendTitle: "MODIS Thermal Anomalies",
+    legendGradient: "linear-gradient(90deg, #f59e0b 0%, #ef4444 60%, #991b1b 100%)",
+    legendMin: "Warm Hotspot",
+    legendMax: "High FRP Fire",
     buildUrl: (d) =>
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Thermal_Anomalies_Day/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`,
   },
@@ -78,8 +90,12 @@ export const DISASTER_GIBS_LAYERS: Array<{
     id: "precipitation",
     label: "IMERG Precipitation / Storm Rate",
     maxzoom: 6,
+    legendTitle: "IMERG Rain Rate (mm/hr)",
+    legendGradient: "linear-gradient(90deg, #38bdf8 0%, #2563eb 50%, #a855f7 100%)",
+    legendMin: "Light Rain",
+    legendMax: "Heavy Storm",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${d}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${d}T00:00:00Z/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
   },
 ];
 

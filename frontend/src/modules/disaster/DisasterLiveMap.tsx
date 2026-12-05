@@ -52,6 +52,7 @@ export function DisasterLiveMap({
   drawingRef.current = drawingMode;
   onAddVertexRef.current = onAddVertex;
   onClickPointRef.current = onMapClickPoint;
+  const activeGibsDef = DISASTER_GIBS_LAYERS.find((l) => l.id === gibsLayer);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -193,31 +194,43 @@ export function DisasterLiveMap({
     const map = mapRef.current;
     if (!map) return;
 
+    const formatYmd = (val: string) => {
+      const t = val.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+      const d = new Date(t);
+      return Number.isNaN(d.getTime()) ? new Date().toISOString().slice(0, 10) : d.toISOString().slice(0, 10);
+    };
+
     const applyGibs = () => {
-      if (map.getLayer("disaster-gibs-layer")) map.removeLayer("disaster-gibs-layer");
-      if (map.getSource("disaster-gibs-src")) map.removeSource("disaster-gibs-src");
+      if (map.getLayer("gibs-overlay")) map.removeLayer("gibs-overlay");
+      if (map.getSource("gibs-overlay")) map.removeSource("gibs-overlay");
 
       if (gibsLayer === "none") return;
       const def = DISASTER_GIBS_LAYERS.find((l) => l.id === gibsLayer);
       if (!def) return;
 
-      map.addSource("disaster-gibs-src", {
+      map.addSource("gibs-overlay", {
         type: "raster",
-        tiles: [def.buildUrl(gibsDate)],
+        tiles: [def.buildUrl(formatYmd(gibsDate))],
         tileSize: 256,
         maxzoom: def.maxzoom,
         attribution: "NASA GIBS",
       });
 
+      const beforeId = map.getLayer("esri-labels") ? "esri-labels" : undefined;
       map.addLayer(
         {
-          id: "disaster-gibs-layer",
+          id: "gibs-overlay",
           type: "raster",
-          source: "disaster-gibs-src",
+          source: "gibs-overlay",
           paint: { "raster-opacity": gibsOpacity },
         },
-        "esri-labels"
+        beforeId
       );
+
+      if ((gibsLayer === "fires" || gibsLayer === "precipitation") && map.getZoom() > 8) {
+        map.easeTo({ zoom: 5.5, duration: 700 });
+      }
     };
 
     if (mapReadyRef.current && map.isStyleLoaded()) {
@@ -268,9 +281,18 @@ export function DisasterLiveMap({
   }, [events, selectedId, onSelectEvent]);
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-[340px] sm:h-[400px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm"
-    />
+    <div className="relative w-full h-[340px] sm:h-[400px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm">
+      <div ref={containerRef} className="w-full h-full" />
+      {activeGibsDef && (
+        <div className="absolute bottom-3 left-3 z-10 bg-white/92 backdrop-blur-sm border border-[#D8E1EB] rounded-xl px-3 py-2 shadow-md max-w-[215px] pointer-events-none">
+          <div className="text-[10px] font-bold text-[#172B43] mb-1">{activeGibsDef.legendTitle}</div>
+          <div className="h-2 w-full rounded-full" style={{ background: activeGibsDef.legendGradient }} />
+          <div className="flex justify-between text-[9px] font-mono text-[#536579] mt-1 gap-2">
+            <span>{activeGibsDef.legendMin}</span>
+            <span>{activeGibsDef.legendMax}</span>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
