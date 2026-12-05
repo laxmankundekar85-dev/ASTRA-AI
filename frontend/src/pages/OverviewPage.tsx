@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRight,
@@ -43,6 +43,21 @@ export function OverviewPage() {
   const { region } = useRegion();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const scrollToAlerts = () => {
+      const el = document.getElementById("active-intelligence-alerts");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    };
+    if (location.hash === "#active-intelligence-alerts") {
+      window.setTimeout(scrollToAlerts, 120);
+    }
+    window.addEventListener("astra-scroll-alerts", scrollToAlerts);
+    return () => window.removeEventListener("astra-scroll-alerts", scrollToAlerts);
+  }, [location.hash]);
 
   // Default to Mumbai (19.076, 72.877) when Global Overview is selected, else active region coordinates
   const activeLat = region.id === "global" ? 19.076 : region.lat;
@@ -460,7 +475,7 @@ export function OverviewPage() {
           </ErrorBoundary>
         </div>
 
-        <div className="glass-panel p-5 flex flex-col">
+        <div id="active-intelligence-alerts" className="glass-panel p-5 flex flex-col scroll-mt-20">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[#E5AD43]" />

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { MissionLayout } from "./layouts/MissionLayout";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ToastProvider } from "./components/ToastProvider";
@@ -12,20 +12,10 @@ const AtmospherePage = lazyWithRetry(() => import("./modules/atmosphere/Atmosphe
 const DisasterPage = lazyWithRetry(() => import("./modules/disaster/DisasterPage").then((m) => ({ default: m.DisasterPage })));
 const AgriculturePage = lazyWithRetry(() => import("./modules/agriculture/AgriculturePage").then((m) => ({ default: m.AgriculturePage })));
 const EnergyPage = lazyWithRetry(() => import("./modules/energy/EnergyPage").then((m) => ({ default: m.EnergyPage })));
-const SpacePage = lazyWithRetry(() => import("./modules/space/SpacePage").then((m) => ({ default: m.SpacePage })));
 const ExplorerPage = lazyWithRetry(() => import("./modules/explorer/ExplorerPage").then((m) => ({ default: m.ExplorerPage })));
 const SpaceDebrisPage = lazyWithRetry(() => import("./modules/v2/SpaceDebrisPage").then((m) => ({ default: m.SpaceDebrisPage })));
-const MissionPlannerPage = lazyWithRetry(() => import("./modules/v2/MissionPlannerPage").then((m) => ({ default: m.MissionPlannerPage })));
-const LunarPage = lazyWithRetry(() => import("./modules/v2/LunarPage").then((m) => ({ default: m.LunarPage })));
 const OceanPage = lazyWithRetry(() => import("./modules/v2/OceanPage").then((m) => ({ default: m.OceanPage })));
 const SpaceWeatherPage = lazyWithRetry(() => import("./modules/v2/SpaceWeatherPage").then((m) => ({ default: m.SpaceWeatherPage })));
-const SatelliteHealthPage = lazyWithRetry(() => import("./modules/v2/SatelliteHealthPage").then((m) => ({ default: m.SatelliteHealthPage })));
-const CascadePage = lazyWithRetry(() => import("./modules/v2/CascadeAndCommanderPages").then((m) => ({ default: m.CascadePage })));
-const CommanderPage = lazyWithRetry(() => import("./modules/v2/CascadeAndCommanderPages").then((m) => ({ default: m.CommanderPage })));
-const AiAnalyticsPage = lazyWithRetry(() => import("./pages/SecondaryPages").then((m) => ({ default: m.AiAnalyticsPage })));
-const AlertsPage = lazyWithRetry(() => import("./pages/SecondaryPages").then((m) => ({ default: m.AlertsPage })));
-const HistoricalPage = lazyWithRetry(() => import("./pages/SecondaryPages").then((m) => ({ default: m.HistoricalPage })));
-const MonitoringPage = lazyWithRetry(() => import("./pages/SecondaryPages").then((m) => ({ default: m.MonitoringPage })));
 const SettingsPage = lazyWithRetry(() => import("./pages/SecondaryPages").then((m) => ({ default: m.SettingsPage })));
 
 function PageFallback() {
@@ -46,30 +36,39 @@ export default function App() {
             <ErrorBoundary fallbackTitle="Module Recovery Mode">
               <Suspense fallback={<PageFallback />}>
                 <Routes>
-                <Route path="/" element={<OverviewPage />} />
-                <Route path="/earth-3d" element={<Earth3DPage />} />
-                <Route path="/explorer" element={<ExplorerPage />} />
-                <Route path="/space" element={<SpacePage />} />
-                <Route path="/lunar" element={<LunarPage />} />
+                  {/* 10 Core Live Modules */}
+                  <Route path="/" element={<OverviewPage />} />
+                  <Route path="/earth-3d" element={<Earth3DPage />} />
+                  <Route path="/explorer" element={<ExplorerPage />} />
 
-                <Route path="/atmosphere" element={<AtmospherePage />} />
-                <Route path="/disaster" element={<DisasterPage />} />
-                <Route path="/agriculture" element={<AgriculturePage />} />
-                <Route path="/ocean" element={<OceanPage />} />
-                <Route path="/energy" element={<EnergyPage />} />
+                  <Route path="/atmosphere" element={<AtmospherePage />} />
+                  <Route path="/disaster" element={<DisasterPage />} />
+                  <Route path="/agriculture" element={<AgriculturePage />} />
+                  <Route path="/ocean" element={<OceanPage />} />
+                  <Route path="/energy" element={<EnergyPage />} />
 
-                <Route path="/debris" element={<SpaceDebrisPage />} />
-                <Route path="/mission-planner" element={<MissionPlannerPage />} />
-                <Route path="/satellite-health" element={<SatelliteHealthPage />} />
-                <Route path="/space-weather" element={<SpaceWeatherPage />} />
+                  <Route path="/space-weather" element={<SpaceWeatherPage />} />
+                  <Route path="/debris" element={<SpaceDebrisPage />} />
 
-                <Route path="/commander" element={<CommanderPage />} />
-                <Route path="/cascade" element={<CascadePage />} />
-                <Route path="/monitoring" element={<MonitoringPage />} />
-                <Route path="/ai-analytics" element={<AiAnalyticsPage />} />
-                <Route path="/historical" element={<HistoricalPage />} />
-                <Route path="/alerts" element={<AlertsPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
+                  {/* Top-Navbar Settings */}
+                  <Route path="/settings" element={<SettingsPage />} />
+
+                  {/* Safe Redirects for Legacy / Removed Routes */}
+                  <Route path="/alerts" element={<Navigate to="/" replace />} />
+                  <Route path="/live-monitoring" element={<Navigate to="/" replace />} />
+                  <Route path="/monitoring" element={<Navigate to="/" replace />} />
+                  <Route path="/historical-data" element={<Navigate to="/" replace />} />
+                  <Route path="/historical" element={<Navigate to="/" replace />} />
+                  <Route path="/ai-analytics" element={<Navigate to="/" replace />} />
+                  <Route path="/cross-domain" element={<Navigate to="/" replace />} />
+                  <Route path="/cascade" element={<Navigate to="/" replace />} />
+                  <Route path="/lunar" element={<Navigate to="/" replace />} />
+                  <Route path="/space-intelligence" element={<Navigate to="/" replace />} />
+                  <Route path="/space" element={<Navigate to="/" replace />} />
+                  <Route path="/satellite-health" element={<Navigate to="/" replace />} />
+                  <Route path="/mission-planner" element={<Navigate to="/" replace />} />
+                  <Route path="/commander" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
             </ErrorBoundary>

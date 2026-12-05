@@ -1,25 +1,18 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  Activity,
-  AlertTriangle,
   Bell,
   Bot,
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
   CloudSun,
   Compass,
-  Cpu,
   Flame,
   Globe2,
-  History,
   LayoutDashboard,
-  Link2,
   LogOut,
   MapPin,
   Menu,
-  Moon,
   Orbit,
   Satellite,
   Search,
@@ -43,8 +36,6 @@ const NAV_GROUPS = [
       { to: "/", label: "Overview", icon: LayoutDashboard },
       { to: "/earth-3d", label: "3D Earth Digital Twin", icon: Globe2 },
       { to: "/explorer", label: "Space Explorer", icon: Compass },
-      { to: "/space", label: "Space Intelligence", icon: Orbit },
-      { to: "/lunar", label: "Lunar Intelligence", icon: Moon },
     ],
   },
   {
@@ -60,22 +51,8 @@ const NAV_GROUPS = [
   {
     group: "ORBITAL OPERATIONS",
     items: [
-      { to: "/debris", label: "Space Debris Intelligence", icon: Orbit },
-      { to: "/mission-planner", label: "Satellite Mission Planner", icon: CalendarClock },
-      { to: "/satellite-health", label: "Satellite Health", icon: Cpu },
       { to: "/space-weather", label: "Space Weather", icon: Sun },
-    ],
-  },
-  {
-    group: "AI & OPERATIONS",
-    items: [
-      { to: "/commander", label: "Mission Commander", icon: Bot },
-      { to: "/cascade", label: "Cross-Domain Intelligence", icon: Link2 },
-      { to: "/ai-analytics", label: "AI Analytics", icon: Cpu },
-      { to: "/historical", label: "Historical Data", icon: History },
-      { to: "/monitoring", label: "Live Monitoring", icon: Activity },
-      { to: "/alerts", label: "Alerts", icon: AlertTriangle },
-      { to: "/settings", label: "Settings", icon: Settings },
+      { to: "/debris", label: "Space Debris Intelligence", icon: Orbit },
     ],
   },
 ];
@@ -191,7 +168,10 @@ export function MissionLayout({ children }: { children: ReactNode }) {
     showToast("Session signed out", "info");
   };
 
-  const activeItem = ALL_NAV_ITEMS.find((i) => i.to === location.pathname) || ALL_NAV_ITEMS[0];
+  const activeItem =
+    location.pathname === "/settings"
+      ? { label: "Settings" }
+      : ALL_NAV_ITEMS.find((i) => i.to === location.pathname) || ALL_NAV_ITEMS[0];
 
   return (
     <div className="min-h-dvh flex bg-[#F3F6FA] text-[#172B43]">
@@ -309,7 +289,7 @@ export function MissionLayout({ children }: { children: ReactNode }) {
               </span>
             </div>
             <p className="text-[10px] text-[#AAB9CA] mt-1 leading-relaxed">
-              Live public feeds & labeled DEMO/HISTORICAL datasets.
+              100% Live Public Space & Earth Telemetry • Fail-Closed Guard.
             </p>
           </div>
         )}
@@ -387,19 +367,23 @@ export function MissionLayout({ children }: { children: ReactNode }) {
             </div>
 
             <button
-              onClick={() => navigate("/monitoring")}
+              onClick={() => navigate("/")}
               className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#269B70]/10 border border-[#269B70]/30 text-[#1D7D59] text-xs font-medium hover:bg-[#269B70]/15"
             >
               <span className="w-2 h-2 rounded-full bg-[#269B70] animate-pulse" />
               <span>Providers Ready</span>
             </button>
 
-            {/* Notification Bell Dropdown */}
+            {/* Notification Bell -> Scroll to Active Intelligence Alerts on Overview */}
             <div className="relative">
               <button
-                onClick={() => setShowBell((b) => !b)}
+                onClick={() => {
+                  setShowBell((b) => !b);
+                  navigate("/#active-intelligence-alerts");
+                  window.dispatchEvent(new Event("astra-scroll-alerts"));
+                }}
                 className="relative p-2 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB] text-[#536579] hover:text-[#2878C7] hover:border-[#2878C7]/40"
-                title="Active Alerts"
+                title="Active Intelligence Alerts"
               >
                 <Bell className="w-4 h-4" />
                 {alerts.length > 0 && (
@@ -430,15 +414,29 @@ export function MissionLayout({ children }: { children: ReactNode }) {
                   <button
                     onClick={() => {
                       setShowBell(false);
-                      navigate("/alerts");
+                      navigate("/#active-intelligence-alerts");
+                      window.dispatchEvent(new Event("astra-scroll-alerts"));
                     }}
                     className="w-full py-1.5 rounded-xl bg-[#2878C7] text-white text-xs font-semibold"
                   >
-                    View All Alerts
+                    Jump to Active Intelligence Alerts
                   </button>
                 </div>
               )}
             </div>
+
+            <button
+              onClick={() => navigate("/settings")}
+              className={`p-2 rounded-xl border transition ${
+                location.pathname === "/settings"
+                  ? "bg-[#2878C7] border-[#0868C5] text-white"
+                  : "bg-[#F7F9FC] border-[#D8E1EB] text-[#536579] hover:text-[#2878C7] hover:border-[#2878C7]/40"
+              }`}
+              title="Settings"
+              aria-label="Settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
 
             <button
               onClick={() => setShowCopilot(true)}
