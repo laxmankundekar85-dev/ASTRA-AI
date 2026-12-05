@@ -24,6 +24,7 @@
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.5.0",
     "recharts": "^2.15.2",
+    "satellite.js": "^7.2.0",
     "three": "^0.175.0",
     "vite-plugin-static-copy": "^4.1.1"
   },

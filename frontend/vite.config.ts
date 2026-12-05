@@ -7,7 +7,11 @@ export default defineConfig({
   define: {
     CESIUM_BASE_URL: JSON.stringify("/cesium"),
   },
+  worker: {
+    format: "es",
+  },
   build: {
+    target: "esnext",
     rollupOptions: {
       output: {
         manualChunks: {
