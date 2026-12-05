@@ -641,7 +641,7 @@ export function DisasterPage() {
               <div className="space-y-2">
                 <div className="text-xs font-bold text-[#172B43] flex items-center gap-1.5">
                   <Hospital className="w-3.5 h-3.5 text-[#D95C63]" />
-                  Real Nearby Emergency Facilities (15 km Overpass Scan)
+                  Real Nearby Emergency Facilities (8 km Overpass Scan)
                 </div>
                 {overpassState.loading ? (
                   <div className="text-xs text-[#536579]">Scanning hospitals, fire stations &amp; shelters...</div>
@@ -670,7 +670,7 @@ export function DisasterPage() {
                   </div>
                 ) : (
                   <div className="text-xs text-[#536579] p-2.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
-                    No OSM hospitals/fire stations mapped within 15 km of this coordinate.
+                    No OSM hospitals/fire stations/clinics mapped within 8 km of this coordinate.
                   </div>
                 )}
               </div>

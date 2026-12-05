@@ -62,10 +62,10 @@ export const DISASTER_GIBS_LAYERS: Array<{
 }> = [
   {
     id: "true_color",
-    label: "NASA MODIS True Color",
+    label: "NASA VIIRS SNPP True Color",
     maxzoom: 9,
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
   },
   {
     id: "fires",
@@ -253,11 +253,35 @@ export async function fetchIncidentFloodDischarge(lat: number, lon: number): Pro
 }
 
 export async function fetchOverpassFacilities(lat: number, lon: number): Promise<OverpassFacility[]> {
-  const q = `[out:json][timeout:10];(node["amenity"~"hospital|fire_station|shelter"](around:15000,${lat.toFixed(5)},${lon.toFixed(5)}););out body 8;`;
-  const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`;
-  const resp = await fetch(url, { signal: AbortSignal.timeout(12000) });
-  if (!resp.ok) throw new Error(`Overpass HTTP ${resp.status}`);
-  const data = await resp.json();
+  const q = `[out:json][timeout:12];(node["amenity"~"hospital|fire_station|clinic"](around:8000,${lat.toFixed(5)},${lon.toFixed(5)}););out body 8;`;
+  const body = `data=${encodeURIComponent(q)}`;
+  const endpoints = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ];
+
+  let data: any = null;
+  let lastErr: Error | null = null;
+  for (const endpoint of endpoints) {
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: AbortSignal.timeout(13000),
+      });
+      if (!resp.ok) {
+        lastErr = new Error(`Overpass HTTP ${resp.status}`);
+        continue;
+      }
+      data = await resp.json();
+      break;
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error("Overpass network error");
+    }
+  }
+
+  if (!data) throw lastErr || new Error("Overpass unavailable");
   const elements = data?.elements || [];
   return elements
     .map((el: any) => ({

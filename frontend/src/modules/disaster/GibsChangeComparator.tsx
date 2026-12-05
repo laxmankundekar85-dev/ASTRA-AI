@@ -35,22 +35,42 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
     const buildStyle = (dateStr: string): maplibregl.StyleSpecification => ({
       version: 8,
       sources: {
+        esriFallback: {
+          type: "raster",
+          tiles: [
+            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          ],
+          tileSize: 256,
+          maxzoom: 15,
+        },
         gibs: {
           type: "raster",
           tiles: [layerDef.buildUrl(dateStr)],
           tileSize: 256,
-          maxzoom: layerDef.maxzoom,
+          maxzoom: 9,
           attribution: "NASA GIBS",
         },
       },
-      layers: [{ id: "gibs-layer", type: "raster", source: "gibs" }],
+      layers: [
+        {
+          id: "esri-fallback-layer",
+          type: "raster",
+          source: "esriFallback",
+          paint: { "raster-opacity": 0.22 },
+        },
+        {
+          id: "gibs-layer",
+          type: "raster",
+          source: "gibs",
+        },
+      ],
     });
 
     const preMap = new maplibregl.Map({
       container: preMapContainerRef.current,
       style: buildStyle(preDate),
       center: [lon, lat],
-      zoom: 7.5,
+      zoom: 8.5,
       interactive: false,
     });
 
@@ -58,7 +78,7 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
       container: postMapContainerRef.current,
       style: buildStyle(postDate),
       center: [lon, lat],
-      zoom: 7.5,
+      zoom: 8.5,
       interactive: false,
     });
 
@@ -74,8 +94,8 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
   }, [preDate, postDate, layerId]);
 
   useEffect(() => {
-    preMapRef.current?.jumpTo({ center: [lon, lat], zoom: 7.5 });
-    postMapRef.current?.jumpTo({ center: [lon, lat], zoom: 7.5 });
+    preMapRef.current?.jumpTo({ center: [lon, lat], zoom: 8.5 });
+    postMapRef.current?.jumpTo({ center: [lon, lat], zoom: 8.5 });
   }, [lat, lon]);
 
   const updateSplitFromClientX = (clientX: number) => {
@@ -103,7 +123,7 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
             onChange={(e) => setLayerId(e.target.value as "true_color" | "fires")}
             className="bg-[#F7F9FC] border border-[#D8E1EB] rounded-xl px-2.5 py-1.5 text-xs text-[#172B43]"
           >
-            <option value="true_color">MODIS True Color</option>
+            <option value="true_color">VIIRS SNPP True Color</option>
             <option value="fires">MODIS Thermal / Fires</option>
           </select>
           <label className="flex items-center gap-1 text-[11px] text-[#536579]">
