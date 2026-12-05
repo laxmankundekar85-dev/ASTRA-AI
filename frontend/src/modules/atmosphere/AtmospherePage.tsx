@@ -35,9 +35,11 @@ import {
   ATMO_PRESETS,
   AtmoGibsLayerId,
   buildMultilingualHealthAdvisory,
+  buildUpwindPlumeGeoJson,
   computeAirshedGeometry,
   computeChemicalAttribution,
-  computePolicyReductionFactor,
+  computeStackedPolicyReductionFactor,
+  computeStagnationIntelligence,
   DEFAULT_ATMO_GIBS_DATE,
   fetchNasaPowerAtmoBaseline,
   fetchOpenMeteoAirQuality,
@@ -79,8 +81,7 @@ function UnavailableRetry({ label, onRetry }: { label: string; onRetry: () => vo
   );
 }
 
-const POLICIES: Array<{ id: PolicyId; label: string; desc: string }> = [
-  { id: "baseline", label: "Baseline", desc: "No active policy intervention" },
+const POLICIES: Array<{ id: Exclude<PolicyId, "baseline">; label: string; desc: string }> = [
   { id: "odd_even", label: "Odd-Even Traffic", desc: "Targets Traffic / NO2 & CO share (-38%)" },
   { id: "industrial_cap", label: "Industrial Cap", desc: "Targets Industrial / SO2 share (-42%)" },
   { id: "construction_halt", label: "Construction Halt", desc: "Targets Coarse Dust / PM10 share (-46%)" },
@@ -110,8 +111,10 @@ export function AtmospherePage() {
   const [closedPolygon, setClosedPolygon] = useState<Array<[number, number]> | null>(null);
   const [drawnAirshed, setDrawnAirshed] = useState<{ areaKm2: number; perimeterKm: number } | null>(null);
 
-  // Policy & Health Language
-  const [policy, setPolicy] = useState<PolicyId>("baseline");
+  // Multi-Policy & Health Language & Upwind Plume
+  const [activePolicies, setActivePolicies] = useState<PolicyId[]>([]);
+  const [showPlume, setShowPlume] = useState(true);
+  const [upwindOrigin, setUpwindOrigin] = useState<string>("");
   const [healthLang, setHealthLang] = useState<HealthLang>("en");
   const [speaking, setSpeaking] = useState(false);
 
@@ -241,9 +244,9 @@ export function AtmospherePage() {
   }, [aqState.data]);
 
   const policyReduction = useMemo(() => {
-    if (!attribution) return 0;
-    return computePolicyReductionFactor(policy, attribution);
-  }, [policy, attribution]);
+    if (!attribution || activePolicies.length === 0) return 0;
+    return computeStackedPolicyReductionFactor(activePolicies, attribution);
+  }, [activePolicies, attribution]);
 
   const effectiveAqi = useMemo(() => {
     if (!aqState.data) return null;
@@ -255,11 +258,41 @@ export function AtmospherePage() {
     return aqState.data.hourly.map((pt, idx) => ({
       ...pt,
       policyPm25:
-        policy !== "baseline"
+        activePolicies.length > 0
           ? Number((pt.pm25 * (1 - policyReduction * Math.min(1, idx / 8))).toFixed(1))
           : undefined,
     }));
-  }, [aqState.data, policy, policyReduction]);
+  }, [aqState.data, activePolicies, policyReduction]);
+
+  const whoCompliance = useMemo(() => {
+    const baselineHours = chartSeries.filter((pt) => pt.pm25 > 15).length;
+    const postHours =
+      activePolicies.length > 0
+        ? chartSeries.filter((pt) => (pt.policyPm25 ?? pt.pm25) > 15).length
+        : baselineHours;
+    return { baselineHours, postHours };
+  }, [chartSeries, activePolicies]);
+
+  const stagnation = useMemo(
+    () => computeStagnationIntelligence(windState.data, powerState.data, aqState.data?.hourly || []),
+    [windState.data, powerState.data, aqState.data]
+  );
+
+  const upwindPlume = useMemo(() => {
+    if (!windState.data) return null;
+    return buildUpwindPlumeGeoJson(coords.lat, coords.lon, windState.data.windDirectionDeg);
+  }, [coords.lat, coords.lon, windState.data]);
+
+  useEffect(() => {
+    if (!upwindPlume) {
+      setUpwindOrigin("");
+      return;
+    }
+    const [uLon, uLat] = upwindPlume.upwindLonLat;
+    reverseGeocodeAtmo(uLat, uLon)
+      .then((place) => setUpwindOrigin(place))
+      .catch(() => setUpwindOrigin(`${uLat.toFixed(2)}°, ${uLon.toFixed(2)}°`));
+  }, [upwindPlume?.upwindLonLat[0], upwindPlume?.upwindLonLat[1]]);
 
   const exerciseWindow = useMemo(() => {
     if (!aqState.data) return "Unavailable";
@@ -349,7 +382,7 @@ export function AtmospherePage() {
                   {
                     label: "Live US AQI",
                     value: cur ? `${cur.usAqi}` : "Unavailable",
-                    sub: policy !== "baseline" && effectiveAqi !== null ? `Post-Policy: ${effectiveAqi}` : aqiCat?.label || "",
+                    sub: activePolicies.length > 0 && effectiveAqi !== null ? `Post-Policy: ${effectiveAqi}` : aqiCat?.label || "",
                   },
                   {
                     label: "PM2.5 / PM10",
@@ -468,7 +501,7 @@ export function AtmospherePage() {
                 {cur.usAqi} <span className="text-xs">({aqiCat?.label})</span>
               </div>
               <div className="text-[10px] text-[#536579] mt-0.5">
-                {policy !== "baseline" && effectiveAqi !== null
+                {activePolicies.length > 0 && effectiveAqi !== null
                   ? `Post-Policy AQI: ${effectiveAqi}`
                   : `European AQI: ${cur.europeanAqi}`}
               </div>
@@ -580,11 +613,18 @@ export function AtmospherePage() {
               <Layers className="w-4 h-4 text-[#20A69A]" />
               Live Orbital Atmosphere Map ({locationName})
             </h2>
-            {drawnAirshed && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#20A69A]/15 text-[#157B72] text-[11px] font-bold">
-                {drawnAirshed.areaKm2} km² • {drawnAirshed.perimeterKm} km
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {windState.data && upwindOrigin && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#E5AD43]/20 text-[#9E6E12] text-[10px] font-bold">
+                  Incoming {windState.data.windCompass} Plume from: {upwindOrigin} (40 km upwind)
+                </span>
+              )}
+              {drawnAirshed && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#20A69A]/15 text-[#157B72] text-[11px] font-bold">
+                  {drawnAirshed.areaKm2} km² • {drawnAirshed.perimeterKm} km
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
@@ -631,10 +671,24 @@ export function AtmospherePage() {
             drawingMode={drawingMode}
             vertices={vertices}
             closedPolygon={closedPolygon}
+            plumeGeoJson={upwindPlume?.fc || null}
+            showPlume={showPlume}
             onAddVertex={(pt) => setVertices((prev) => [...prev, pt])}
           />
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPlume((v) => !v)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition ${
+                showPlume
+                  ? "bg-[#E5AD43]/20 text-[#9E6E12] border-[#E5AD43]"
+                  : "bg-[#F7F9FC] text-[#536579] border-[#D8E1EB]"
+              }`}
+            >
+              <Wind className="w-3.5 h-3.5" />
+              {showPlume ? "Show Wind Plume: ON" : "Show Wind Plume: OFF"}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -716,32 +770,46 @@ export function AtmospherePage() {
             <div className="flex items-center justify-between text-xs font-bold text-[#172B43]">
               <span className="flex items-center gap-1.5">
                 <ShieldAlert className="w-4 h-4 text-[#2878C7]" />
-                Simulate Policy Intervention
+                Simulate Policy Intervention (Multi-Select)
               </span>
-              {policy !== "baseline" && (
-                <span className="text-[11px] font-mono text-[#269B70]">
-                  -{Math.round(policyReduction * 100)}% weighted reduction
-                </span>
+              {activePolicies.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActivePolicies([])}
+                  className="text-[11px] font-semibold text-[#D95C63] hover:underline"
+                >
+                  Reset to Baseline (-{Math.round(policyReduction * 100)}%)
+                </button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {POLICIES.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setPolicy(p.id)}
-                  className={`p-2.5 rounded-xl text-left text-xs border transition ${
-                    policy === p.id
-                      ? "bg-[#10243A] text-white border-[#10243A]"
-                      : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB] hover:border-[#2878C7]"
-                  }`}
-                >
-                  <div className="font-semibold">{p.label}</div>
-                  <div className={`text-[10px] mt-0.5 ${policy === p.id ? "text-white/75" : "text-[#536579]"}`}>
-                    {p.desc}
-                  </div>
-                </button>
-              ))}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {POLICIES.map((p) => {
+                const isSelected = activePolicies.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() =>
+                      setActivePolicies((prev) =>
+                        prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                      )
+                    }
+                    className={`p-2.5 rounded-xl text-left text-xs border transition ${
+                      isSelected
+                        ? "bg-[#10243A] text-white border-[#10243A]"
+                        : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB] hover:border-[#2878C7]"
+                    }`}
+                  >
+                    <div className="font-semibold flex items-center justify-between gap-1">
+                      <span>{p.label}</span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[#20A69A]" />}
+                    </div>
+                    <div className={`text-[10px] mt-0.5 ${isSelected ? "text-white/75" : "text-[#536579]"}`}>
+                      {p.desc}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -765,15 +833,48 @@ export function AtmospherePage() {
         </div>
       </div>
 
+      {/* Dispersion & Inversion Intelligence Strip */}
+      <div className="glass-panel p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+          <div className="text-[11px] text-[#536579]">Ventilation / Stagnation Status</div>
+          <div
+            className={`font-display font-bold text-sm mt-0.5 ${
+              stagnation.status === "HIGH TRAPPING RISK"
+                ? "text-[#D95C63]"
+                : stagnation.status === "MODERATE"
+                ? "text-[#9E6E12]"
+                : "text-[#269B70]"
+            }`}
+          >
+            {stagnation.status}
+          </div>
+        </div>
+        <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+          <div className="text-[11px] text-[#536579]">30-Day Wind Anomaly (NASA POWER)</div>
+          <div className="font-bold text-[#172B43] mt-0.5">{stagnation.windAnomalyLabel}</div>
+        </div>
+        <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+          <div className="text-[11px] text-[#536579]">Peak Smog Window (Next 72h)</div>
+          <div className="font-bold text-[#0868C5] mt-0.5">{stagnation.peakSmogLabel}</div>
+        </div>
+      </div>
+
       {/* Real 72-Hour Dispersion Chart */}
       <div className="glass-panel p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-display font-bold text-[#172B43]">
             Live 72-Hour CAMS Hourly Dispersion Forecast (µg/m³ &amp; US AQI)
           </h2>
-          <span className="text-[11px] font-mono text-[#536579]">
-            Source: Open-Meteo CAMS Hourly • {chartSeries.length} live hours
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {activePolicies.length > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#269B70]/15 text-[#1D7D59] text-[11px] font-bold">
+                WHO Exceedance Hours Reduced: {whoCompliance.baselineHours} → {whoCompliance.postHours} hrs (next 72h)
+              </span>
+            )}
+            <span className="text-[11px] font-mono text-[#536579]">
+              Source: Open-Meteo CAMS Hourly • {chartSeries.length} live hours
+            </span>
+          </div>
         </div>
 
         {aqState.error ? (
@@ -789,8 +890,8 @@ export function AtmospherePage() {
                 <Tooltip />
                 <Area yAxisId="left" type="monotone" dataKey="pm10" name="PM10 (µg/m³)" fill="#cbd5e1" stroke="#64748b" fillOpacity={0.35} />
                 <Line yAxisId="left" type="monotone" dataKey="pm25" name="PM2.5 (µg/m³)" stroke="#D95C63" strokeWidth={2.2} dot={false} />
-                {policy !== "baseline" && (
-                  <Line yAxisId="left" type="monotone" dataKey="policyPm25" name="Post-Policy PM2.5 (µg/m³)" stroke="#269B70" strokeWidth={2.2} strokeDasharray="5 4" dot={false} />
+                {activePolicies.length > 0 && (
+                  <Line yAxisId="left" type="monotone" dataKey="policyPm25" name="Post-Policy Projected PM2.5 (µg/m³)" stroke="#269B70" strokeWidth={2.4} strokeDasharray="5 4" dot={false} />
                 )}
                 <Line yAxisId="right" type="monotone" dataKey="usAqi" name="US AQI" stroke="#2878C7" strokeWidth={1.8} dot={false} />
               </ComposedChart>

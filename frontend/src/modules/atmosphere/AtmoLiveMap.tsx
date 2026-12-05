@@ -13,6 +13,8 @@ interface AtmoLiveMapProps {
   drawingMode: boolean;
   vertices: Array<[number, number]>;
   closedPolygon: Array<[number, number]> | null;
+  plumeGeoJson: GeoJSON.FeatureCollection | null;
+  showPlume: boolean;
   onAddVertex: (coord: [number, number]) => void;
 }
 
@@ -26,6 +28,8 @@ export function AtmoLiveMap({
   drawingMode,
   vertices,
   closedPolygon,
+  plumeGeoJson,
+  showPlume,
   onAddVertex,
 }: AtmoLiveMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -102,6 +106,23 @@ export function AtmoLiveMap({
         source: "airshed-src",
         filter: ["==", "$type", "Point"],
         paint: { "circle-radius": 5, "circle-color": "#f59e0b", "circle-stroke-width": 1.5, "circle-stroke-color": "#ffffff" },
+      });
+      map.addSource("upwind-plume-src", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "upwind-plume-fill",
+        type: "fill",
+        source: "upwind-plume-src",
+        filter: ["==", "$type", "Polygon"],
+        paint: { "fill-color": "#f59e0b", "fill-opacity": 0.22 },
+      });
+      map.addLayer({
+        id: "upwind-plume-line",
+        type: "line",
+        source: "upwind-plume-src",
+        paint: { "line-color": "#f59e0b", "line-width": 2, "line-dasharray": [2, 2] },
       });
     });
 
@@ -212,6 +233,18 @@ export function AtmoLiveMap({
     }
     src.setData({ type: "FeatureCollection", features });
   }, [vertices, closedPolygon]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReadyRef.current) return;
+    const src = map.getSource("upwind-plume-src") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    if (showPlume && plumeGeoJson) {
+      src.setData(plumeGeoJson);
+    } else {
+      src.setData({ type: "FeatureCollection", features: [] });
+    }
+  }, [plumeGeoJson, showPlume]);
 
   return (
     <div className="relative w-full h-[330px] sm:h-[380px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm">

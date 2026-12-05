@@ -339,6 +339,111 @@ export function computePolicyReductionFactor(policy: PolicyId, attr: ChemicalAtt
   return 0;
 }
 
+export function computeStackedPolicyReductionFactor(
+  activePolicies: PolicyId[],
+  attr: ChemicalAttribution
+): number {
+  const sum = activePolicies.reduce((acc, p) => acc + computePolicyReductionFactor(p, attr), 0);
+  return Number(Math.min(0.78, sum).toFixed(3));
+}
+
+export function computeDestinationPoint(
+  latDeg: number,
+  lonDeg: number,
+  bearingDeg: number,
+  distanceKm: number
+): [number, number] {
+  const R = 6371;
+  const brng = (bearingDeg * Math.PI) / 180;
+  const lat1 = (latDeg * Math.PI) / 180;
+  const lon1 = (lonDeg * Math.PI) / 180;
+  const d = distanceKm / R;
+
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng)
+  );
+  const lon2 =
+    lon1 +
+    Math.atan2(
+      Math.sin(brng) * Math.sin(d) * Math.cos(lat1),
+      Math.cos(d) - Math.sin(lat1) * Math.sin(lat2)
+    );
+
+  return [Number(((lon2 * 180) / Math.PI).toFixed(5)), Number(((lat2 * 180) / Math.PI).toFixed(5))];
+}
+
+export function buildUpwindPlumeGeoJson(
+  lat: number,
+  lon: number,
+  windDirectionDeg: number
+): { upwindLonLat: [number, number]; fc: GeoJSON.FeatureCollection } {
+  const upwindLonLat = computeDestinationPoint(lat, lon, windDirectionDeg, 40);
+  const leftEdge = computeDestinationPoint(lat, lon, windDirectionDeg - 18, 42);
+  const rightEdge = computeDestinationPoint(lat, lon, windDirectionDeg + 18, 42);
+  const origin: [number, number] = [lon, lat];
+
+  return {
+    upwindLonLat,
+    fc: {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: {
+            type: "Polygon",
+            coordinates: [[origin, leftEdge, upwindLonLat, rightEdge, origin]],
+          },
+          properties: {},
+        },
+        {
+          type: "Feature",
+          geometry: {
+            type: "LineString",
+            coordinates: [upwindLonLat, origin],
+          },
+          properties: {},
+        },
+      ],
+    },
+  };
+}
+
+export function computeStagnationIntelligence(
+  wind: OpenMeteoWindResult | null,
+  power: NasaPowerAtmoBaseline | null,
+  hourly: OpenMeteoAirQualityResult["hourly"]
+): {
+  status: "HIGH TRAPPING RISK" | "MODERATE" | "GOOD DISPERSION";
+  windAnomalyLabel: string;
+  peakSmogLabel: string;
+} {
+  const speed = wind?.windSpeedKmh ?? 10;
+  const rh = wind?.humidityPct ?? 50;
+  const status =
+    speed < 7 && rh > 65 ? "HIGH TRAPPING RISK" : speed < 13 ? "MODERATE" : "GOOD DISPERSION";
+
+  let windAnomalyLabel = "30d NASA POWER baseline pending";
+  if (wind && power?.meanWind30dMs) {
+    const baselineKmh = power.meanWind30dMs * 3.6;
+    const pct = Math.round(((speed - baselineKmh) / baselineKmh) * 100);
+    windAnomalyLabel =
+      pct >= 0
+        ? `+${pct}% above 30-day NASA POWER average`
+        : `${pct}% below 30-day NASA POWER average`;
+  }
+
+  let peakSmogLabel = "Unavailable";
+  if (hourly.length > 0) {
+    let best = hourly[0];
+    for (const pt of hourly) {
+      if (pt.usAqi > best.usAqi) best = pt;
+    }
+    peakSmogLabel = `${best.label} (AQI ${best.usAqi})`;
+  }
+
+  return { status, windAnomalyLabel, peakSmogLabel };
+}
+
 export function getAqiCategory(aqi: number): { label: string; colorClass: string } {
   if (aqi <= 50) return { label: "Good", colorClass: "text-[#269B70]" };
   if (aqi <= 100) return { label: "Moderate", colorClass: "text-[#9E6E12]" };
