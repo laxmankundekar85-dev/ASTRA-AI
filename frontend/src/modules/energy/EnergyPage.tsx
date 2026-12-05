@@ -24,6 +24,7 @@ import { astraApi } from "../../services/api";
 import { GeoIntelMap } from "../../maps/GeoIntelMap";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import { ModelPredictionResponse } from "../../types/astra";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 
 const PLANT_PRESETS: Record<number, { ghi: number; cloud: number; drift: number; under: number; over: number; tol: number; currency: string }> = {
   1: { ghi: 860, cloud: 34, drift: 9.2, under: 4500, over: 1200, tol: 10, currency: "₹" },
@@ -125,19 +126,45 @@ export function EnergyPage() {
         </div>
         {result && (
           <button
-            onClick={() =>
-              astraApi.exportReportPdf({
-                location: (result as any).plant?.name || "Solar Facility",
-                module: "Solar & Energy AI",
-                risk_level: rampAlert ? "RAMP WARNING" : "NOMINAL",
-                confidence: result.confidence,
-                summary_text: `Recommended grid bid: ${opt?.recommended_commitment_mw} MW (vs Naive P50: ${opt?.naive_p50_commitment_mw} MW). Expected savings: ${currency}${intervalSavings.toLocaleString()}/15-min block (${currency}${dailySavings.toLocaleString()}/day).`,
+            onClick={() => {
+              const plant = (result as any).plant;
+              const opt = result.prediction.optimization;
+              const cur = PLANT_PRESETS[form.plant_id]?.currency || "INR ";
+              generateAstraReport({
+                moduleName: "Solar & Energy AI",
+                reportTitle: plant?.name || "Solar Facility Dispatch",
+                statusLabel: rampAlert ? "RAMP WARNING" : "NOMINAL",
+                location: plant?.name || "Solar Facility",
+                coordinates: plant?.latitude ? `${plant.latitude.toFixed(4)}°, ${plant.longitude.toFixed(4)}°` : "—",
+                providers: ["ASTRA Solar & BESS Optimizer"],
+                kpis: [
+                  { label: "Recommended Bid", value: `${opt?.recommended_commitment_mw ?? "--"} MW`, sub: `Naive P50: ${opt?.naive_p50_commitment_mw ?? "--"} MW` },
+                  { label: "Cloud Occlusion", value: `${occlusionPct}%`, sub: `Cloud Cover: ${form.cloud_cover_pct}%` },
+                  { label: "BESS Reserve", value: `${recommendedBessMwh} MWh`, sub: rampAlert ? "Pre-charge advised" : "Nominal buffer" },
+                  { label: "GHI Irradiance", value: `${form.clear_sky_ghi_w_m2} W/m²`, sub: `Wind Drift: ${form.cloud_drift_speed_ms} m/s` },
+                ],
+                tables: [
+                  {
+                    title: "2-Hour Solar Generation & BESS Dispatch Schedule",
+                    head: ["Window", "Predicted (MW)", "Cloud (%)", "BESS Action", "Dispatch (MW)"],
+                    body: bessTimeline.map((b) => [
+                      b.window,
+                      b.predicted_mw,
+                      `${b.cloud_pct}%`,
+                      b.action,
+                      b.bess_mw,
+                    ]),
+                  },
+                ],
                 recommendations: [
-                  `Submit ${opt?.recommended_commitment_mw} MW DSM commitment for next block.`,
+                  `Submit ${opt?.recommended_commitment_mw} MW DSM commitment for the upcoming 15-minute block.`,
                   `Pre-charge BESS by ${recommendedBessMwh} MWh to buffer ${occlusionPct}% cloud occlusion risk.`,
                 ],
-              })
-            }
+                advisoryTitle: "Grid Dispatch Summary",
+                advisoryText: `Facility ${plant?.name || "Solar Park"} (${cur} tariff model): optimal commitment ${opt?.recommended_commitment_mw} MW vs naive P50 ${opt?.naive_p50_commitment_mw} MW.`,
+                filenamePrefix: `astra-solar-${plant?.id || "plant"}`,
+              });
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
           >
             <Download className="w-3.5 h-3.5 text-[#2878C7]" />

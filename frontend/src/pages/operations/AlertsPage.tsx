@@ -5,12 +5,14 @@ import {
   ArrowRight,
   Bot,
   CheckCircle2,
+  Download,
   Megaphone,
   Plus,
   Sliders,
 } from "lucide-react";
 import { astraApi } from "../../services/api";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 
 interface AutoRule {
   id: string;
@@ -119,6 +121,47 @@ export function AlertsPage() {
             Filterable multi-module alerts, automated threshold triggers & direct dispatch actions
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() =>
+            generateAstraReport({
+              moduleName: "Alerts Command",
+              reportTitle: `Filter: ${filter}`,
+              statusLabel: counts.Critical > 0 ? "CRITICAL" : counts.High > 0 ? "HIGH" : "NOMINAL",
+              location: "Multi-Module Alert Queue",
+              coordinates: `${filtered.length} matching alerts`,
+              providers: ["ASTRA Alert Engine"],
+              kpis: [
+                { label: "Total Alerts", value: `${counts.All}`, sub: "In command queue" },
+                { label: "Critical", value: `${counts.Critical}`, sub: "Immediate action" },
+                { label: "High Severity", value: `${counts.High}`, sub: "Priority watch" },
+                { label: "Active Rules", value: `${rules.filter((r) => r.enabled).length}`, sub: "Automated triggers" },
+              ],
+              tables: [
+                {
+                  title: "Active & Historical Alerts",
+                  head: ["Module", "Severity", "Title", "Status", "Message"],
+                  body: filtered.slice(0, 15).map((a) => [
+                    String(a.module).toUpperCase(),
+                    a.severity,
+                    a.title,
+                    getWorkflowStatus(a),
+                    a.message || "—",
+                  ]),
+                },
+              ],
+              recommendations: [
+                "Acknowledge and dispatch CRITICAL alerts to regional operators immediately.",
+                "Verify automated threshold rules for AQI, solar cloud ramps, and thermal anomalies.",
+              ],
+              filenamePrefix: "astra-alerts-briefing",
+            })
+          }
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
+        >
+          <Download className="w-3.5 h-3.5 text-[#2878C7]" />
+          Export Briefing PDF
+        </button>
       </div>
 
       {/* Create Custom Alert Form */}

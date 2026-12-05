@@ -10,8 +10,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Cpu, Play } from "lucide-react";
+import { Cpu, Download, Play } from "lucide-react";
 import { astraApi } from "../../services/api";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 
 interface ModelDetail {
   latencyMs: number;
@@ -199,14 +200,57 @@ export function AiAnalyticsPage() {
             Click any model card to inspect validation curves, confusion matrices, SHAP attribution & inference telemetry
           </p>
         </div>
-        <button
-          onClick={runBenchmarkSuite}
-          disabled={benchmarking}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2878C7] hover:bg-[#0868C5] text-white text-xs font-semibold shadow-sm transition"
-        >
-          <Play className="w-3.5 h-3.5" />
-          {benchmarking ? `Benchmarking (${progress}%)...` : "Run Live Benchmark Suite"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              generateAstraReport({
+                moduleName: "AI Analytics",
+                reportTitle: "MLOps, Drift & SHAP Explainability",
+                statusLabel: detail.drift === "Nominal" ? "NOMINAL" : "MINOR DRIFT",
+                location: `Active Model: ${activeModel?.model_name || selectedMod}`,
+                coordinates: `${models.length} registered pipelines`,
+                providers: ["ASTRA ML Registry"],
+                kpis: [
+                  { label: "Selected Model", value: String(activeModel?.module || selectedMod).toUpperCase(), sub: activeModel?.model_name || "" },
+                  { label: "Inference Latency", value: `${latencies[selectedMod] ?? detail.latencyMs} ms`, sub: `Size: ${detail.sizeMb}` },
+                  { label: "Model Drift", value: detail.drift, sub: `Retrained: ${detail.retrained}` },
+                  { label: "Top SHAP Feature", value: detail.shap[0]?.feature || "—", sub: `${detail.shap[0]?.impact ?? 0}% attribution` },
+                ],
+                tables: [
+                  {
+                    title: "Registered AI Models & Validation Metrics",
+                    head: ["Module", "Model Name", "Primary Metric", "Drift", "Latency"],
+                    body: models.map((m) => [
+                      String(m.module).toUpperCase(),
+                      m.model_name,
+                      m.metrics ? Object.entries(m.metrics).slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(" | ") : "—",
+                      MODEL_META[m.module]?.drift || "Nominal",
+                      `${latencies[m.module] ?? MODEL_META[m.module]?.latencyMs ?? 15} ms`,
+                    ]),
+                  },
+                ],
+                recommendations: [
+                  `Top feature attribution for ${selectedMod}: ${detail.shap.map((s) => `${s.feature} (${s.impact}%)`).join(", ")}.`,
+                  "Run Live Benchmark Suite after model weight updates to verify latency SLAs.",
+                ],
+                filenamePrefix: "astra-ai-analytics",
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
+          >
+            <Download className="w-3.5 h-3.5 text-[#2878C7]" />
+            Export Briefing PDF
+          </button>
+          <button
+            onClick={runBenchmarkSuite}
+            disabled={benchmarking}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2878C7] hover:bg-[#0868C5] text-white text-xs font-semibold shadow-sm transition"
+          >
+            <Play className="w-3.5 h-3.5" />
+            {benchmarking ? `Benchmarking (${progress}%)...` : "Run Live Benchmark Suite"}
+          </button>
+        </div>
       </div>
 
       {benchmarking && (

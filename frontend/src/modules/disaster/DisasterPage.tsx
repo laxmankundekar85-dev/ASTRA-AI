@@ -22,8 +22,8 @@ import {
   Waves,
   Wind,
 } from "lucide-react";
-import { astraApi } from "../../services/api";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 import {
   buildCapBroadcast,
   CapLang,
@@ -49,7 +49,7 @@ import {
 } from "./disasterApi";
 import { DisasterLiveMap } from "./DisasterLiveMap";
 import { GibsChangeComparator } from "./GibsChangeComparator";
-import { DamagePixelEstimator } from "./DamagePixelEstimator";
+import { DamagePixelEstimator, PixelBreakdown } from "./DamagePixelEstimator";
 
 type FeedBox<T> = {
   data: T | null;
@@ -138,10 +138,11 @@ export function DisasterPage() {
     equivRadiusKm: number;
   } | null>(null);
 
-  // CAP Multilingual Broadcast
+  // CAP Multilingual Broadcast & Drone stats
   const [showCap, setShowCap] = useState(false);
   const [capLang, setCapLang] = useState<CapLang>("en");
   const [speaking, setSpeaking] = useState(false);
+  const [droneStats, setDroneStats] = useState<PixelBreakdown | null>(null);
 
   const loadEonet = useCallback(async () => {
     setEonetState((s) => ({ ...s, loading: true, error: null }));
@@ -430,25 +431,90 @@ export function DisasterPage() {
           {selectedEvent && tactical && (
             <button
               type="button"
-              onClick={() =>
-                astraApi.exportReportPdf({
-                  location: `${resolvedPlace || selectedEvent.title} (${selectedEvent.latitude.toFixed(4)}, ${selectedEvent.longitude.toFixed(4)})`,
-                  module: "Disaster AI — Incident Command",
-                  risk_level: tactical.severity,
-                  confidence: 0.93,
-                  summary_text: `Event: ${selectedEvent.title} (${selectedEvent.categoryLabel}). Timestamp: ${selectedEvent.timestamp}. Wind: ${
-                    weatherState.data ? `${weatherState.data.windSpeedKmh} km/h ${weatherState.data.windCompass}` : "Unavailable"
-                  }. River Discharge: ${
-                    floodState.data?.dischargeCurrent ?? "N/A"
-                  } m³/s. Evac Radius: ${tactical.evacRadiusKm} km. CAP Alert: ${capAlert?.instruction || ""}`,
-                  recommendations: [
-                    `Evacuation Perimeter: ${tactical.evacRadiusKm} km`,
-                    ...(overpassState.data?.slice(0, 4).map((f) => `${f.name} (${f.amenity}, ${f.distanceKm} km)`) || [
-                      "Querying nearby emergency facilities",
-                    ]),
+              onClick={() => {
+                const activeProviders = [
+                  eonetState.data ? "NASA EONET v3" : null,
+                  usgsState.data ? "USGS Seismic" : null,
+                  gibsLayer !== "none" ? "NASA GIBS WMTS" : null,
+                  weatherState.data ? "Open-Meteo Weather" : null,
+                  floodState.data ? "Open-Meteo Flood" : null,
+                  overpassState.data ? "OSM Photon" : null,
+                ].filter((x): x is string => Boolean(x));
+
+                generateAstraReport({
+                  moduleName: "Disaster AI",
+                  reportTitle: selectedEvent.title,
+                  statusLabel: tactical.severity,
+                  location: resolvedPlace || selectedEvent.title,
+                  coordinates: `${selectedEvent.latitude.toFixed(4)}°, ${selectedEvent.longitude.toFixed(4)}°`,
+                  polygonSummary: drawnZone
+                    ? `Impact Zone: ${drawnZone.areaKm2} km² (${drawnZone.hectares} ha) • Perimeter ${drawnZone.perimeterKm} km`
+                    : `Evacuation Radius: ${tactical.evacRadiusKm} km`,
+                  providers: activeProviders,
+                  kpis: [
+                    {
+                      label: "Incident Severity",
+                      value: tactical.severity,
+                      sub: selectedEvent.categoryLabel,
+                    },
+                    {
+                      label: "Wind & Spread",
+                      value: weatherState.data ? `${weatherState.data.windSpeedKmh} km/h ${weatherState.data.windCompass}` : "Unavailable",
+                      sub: weatherState.data ? `Humidity: ${weatherState.data.humidityPct}%` : "",
+                    },
+                    {
+                      label: "Flood & Soil",
+                      value: floodState.data?.dischargeCurrent !== null && floodState.data?.dischargeCurrent !== undefined ? `${floodState.data.dischargeCurrent} m³/s` : "N/A",
+                      sub: `Soil Moisture: ${weatherState.data ? `${weatherState.data.soilMoisturePct}%` : "—"}`,
+                    },
+                    {
+                      label: droneStats ? "Drone Damage Scan" : "Evac Perimeter",
+                      value: droneStats ? `${droneStats.severity} (${droneStats.burnedPct}% burn)` : `${tactical.evacRadiusKm} km`,
+                      sub: droneStats ? `Water: ${droneStats.waterPct}% | Veg: ${droneStats.vegetationPct}%` : "Recommended buffer",
+                    },
                   ],
-                })
-              }
+                  tables: [
+                    {
+                      title: "Table 1: Verified Nearby Emergency Facilities (OSM Photon)",
+                      head: ["Facility Name", "Type", "Distance (km)", "Coordinates"],
+                      body: (overpassState.data || []).map((f) => [
+                        f.name,
+                        f.amenity.replace("_", " ").toUpperCase(),
+                        `${f.distanceKm} km`,
+                        `${f.latitude.toFixed(4)}, ${f.longitude.toFixed(4)}`,
+                      ]),
+                    },
+                    {
+                      title: "Table 2: Active Live Hazards Summary",
+                      head: ["Event Title", "Category", "Source", "Coordinates", "Timestamp"],
+                      body: filteredEvents.slice(0, 12).map((ev) => [
+                        ev.title,
+                        ev.categoryLabel,
+                        ev.source.replace("_", " "),
+                        `${ev.latitude.toFixed(2)}, ${ev.longitude.toFixed(2)}`,
+                        new Date(ev.timestamp).toISOString().slice(0, 16).replace("T", " "),
+                      ]),
+                    },
+                  ],
+                  recommendations: [
+                    `Maintain a ${tactical.evacRadiusKm} km safety & evacuation perimeter around ${resolvedPlace || selectedEvent.title}.`,
+                    weatherState.data
+                      ? `Prioritize downwind evacuation vector: ${weatherState.data.windSpeedKmh} km/h ${weatherState.data.windCompass}.`
+                      : "Monitor local meteorological wind vector updates.",
+                    overpassState.data?.[0]
+                      ? `Nearest emergency response center: ${overpassState.data[0].name} (${overpassState.data[0].distanceKm} km).`
+                      : "Alert nearest District Emergency Operations Center.",
+                    ...(droneStats
+                      ? [
+                          `Drone Pixel Scan: Vegetation ${droneStats.vegetationPct}%, Water/Flooded ${droneStats.waterPct}%, Burned/Thermal ${droneStats.burnedPct}%, Bare/Debris ${droneStats.barePct}%.`,
+                        ]
+                      : []),
+                  ],
+                  advisoryTitle: capAlert ? `CAP Broadcast (${capAlert.capId})` : "Emergency Advisory",
+                  advisoryText: capAlert ? `${capAlert.headline}\n${capAlert.instruction}` : "",
+                  filenamePrefix: `astra-disaster-${selectedEvent.category}`,
+                });
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
             >
               <Download className="w-3.5 h-3.5 text-[#2878C7]" />
@@ -901,7 +967,7 @@ export function DisasterPage() {
       )}
 
       {/* 4. Working Client-Side Drone / Satellite Damage Estimator */}
-      <DamagePixelEstimator />
+      <DamagePixelEstimator onAnalysisComplete={setDroneStats} />
 
       {/* Live Provider Status Footer */}
       <div className="glass-panel px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px]">

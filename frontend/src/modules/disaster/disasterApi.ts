@@ -333,15 +333,18 @@ export async function fetchOverpassFacilities(lat: number, lon: number): Promise
     const fLat = Number(coords[1]);
     if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) return null;
     const props = f?.properties || {};
-    const osmVal = String(props.osm_value || fallbackType).toLowerCase();
-    if (osmVal === "bus_stop") return null;
+    const osmKey = String(props.osm_key || "").toLowerCase();
+    const osmVal = String(props.osm_value || "").toLowerCase();
+    const isEmergencyAmenity =
+      osmKey === "amenity" && ["hospital", "clinic", "fire_station"].includes(osmVal);
+    if (!isEmergencyAmenity) return null;
 
     const distanceKm = haversineKm(lat, lon, fLat, fLon);
     if (distanceKm > 100) return null;
 
     return {
       id: Number(props.osm_id || Math.round(Math.abs(fLat * 1e5 + fLon * 1e3))),
-      name: String(props.name || props.street || fallbackType),
+      name: String(props.name || fallbackType),
       amenity: osmVal,
       latitude: fLat,
       longitude: fLon,

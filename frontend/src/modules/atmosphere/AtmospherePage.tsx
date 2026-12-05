@@ -25,6 +25,7 @@ import { astraApi } from "../../services/api";
 import { GeoIntelMap } from "../../maps/GeoIntelMap";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import { ModelPredictionResponse } from "../../types/astra";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 
 const CITIES = [
   { name: "Mumbai", lat: 19.076, lon: 72.8777 },
@@ -229,13 +230,42 @@ export function AtmospherePage() {
           </form>
           <button
             onClick={() =>
-              astraApi.exportReportPdf({
+              generateAstraReport({
+                moduleName: "Atmosphere AI",
+                reportTitle: `${selectedCity.name} Air Quality & Policy Briefing`,
+                statusLabel: guidance.level,
                 location: selectedCity.name,
-                module: "Atmosphere AI",
-                risk_level: guidance.level,
-                confidence: result?.confidence || 0.88,
-                summary_text: `${selectedCity.name} live US AQI is ${activeAqi} (after ${INTERVENTIONS[intervention].label}: ${effectiveAqi}). PM2.5: ${liveAq?.current?.pm2_5 ?? result?.prediction?.estimated_pm25} ug/m3, NO2: ${form.no2_ug_m3} ug/m3.`,
+                coordinates: `${selectedCity.lat.toFixed(4)}°, ${selectedCity.lon.toFixed(4)}°`,
+                providers: [liveAq ? "Open-Meteo Air Quality" : "ASTRA Atmosphere ML"],
+                kpis: [
+                  { label: "Live US AQI", value: `${activeAqi}`, sub: guidance.level },
+                  { label: "Post-Policy AQI", value: `${effectiveAqi}`, sub: "Simulated intervention" },
+                  {
+                    label: "PM2.5 / NO2",
+                    value: `${liveAq?.current?.pm2_5 ?? result?.prediction?.estimated_pm25 ?? "--"} / ${form.no2_ug_m3}`,
+                    sub: "ug/m3",
+                  },
+                  {
+                    label: "Primary Source",
+                    value: `Vehicular ${no2Share}%`,
+                    sub: `Industrial ${indShare}% | Dust ${dustShare}%`,
+                  },
+                ],
+                tables: [
+                  {
+                    title: "24-Hour PM2.5 Dispersion & Policy Forecast",
+                    head: ["Hour Offset", "Baseline PM2.5 (ug/m3)", "Post-Intervention PM2.5 (ug/m3)"],
+                    body: forecastCurve.slice(0, 12).map((pt: any) => [
+                      `+${pt.hour_offset}h`,
+                      pt.predicted_pm25,
+                      pt.policy_pm25,
+                    ]),
+                  },
+                ],
                 recommendations: [guidance.general, guidance.vulnerable, guidance.workers],
+                advisoryTitle: "Health & Vulnerable Group Advisory",
+                advisoryText: `${selectedCity.name} live US AQI is ${activeAqi} (adjusted to ${effectiveAqi} under active policy). ${guidance.general}`,
+                filenamePrefix: `astra-atmosphere-${selectedCity.name}`,
               })
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ImageUp, Layers } from "lucide-react";
 
-interface PixelBreakdown {
+export interface PixelBreakdown {
   vegetationPct: number;
   waterPct: number;
   burnedPct: number;
@@ -9,7 +9,11 @@ interface PixelBreakdown {
   severity: "CRITICAL" | "HIGH" | "MODERATE" | "LOW";
 }
 
-export function DamagePixelEstimator() {
+export function DamagePixelEstimator({
+  onAnalysisComplete,
+}: {
+  onAnalysisComplete?: (stats: PixelBreakdown) => void;
+}) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [maskUrl, setMaskUrl] = useState<string | null>(null);
   const [showMask, setShowMask] = useState(true);
@@ -98,7 +102,9 @@ export function DamagePixelEstimator() {
         const severity: PixelBreakdown["severity"] =
           hazardSum >= 45 ? "CRITICAL" : hazardSum >= 25 ? "HIGH" : hazardSum >= 12 ? "MODERATE" : "LOW";
 
-        setStats({ vegetationPct, waterPct, burnedPct, barePct, severity });
+        const resultStats: PixelBreakdown = { vegetationPct, waterPct, burnedPct, barePct, severity };
+        setStats(resultStats);
+        onAnalysisComplete?.(resultStats);
       };
       img.src = dataUrl;
     };

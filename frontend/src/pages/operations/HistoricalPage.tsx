@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { Copy, Download, GitCompare, History, Search, X } from "lucide-react";
 import { astraApi } from "../../services/api";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 
 function formatOutputBadge(module: string, out: Record<string, any>) {
   if (!out) return { text: "Completed", cls: "bg-[#2878C7]/12 text-[#0868C5]" };
@@ -151,6 +152,48 @@ export function HistoricalPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              generateAstraReport({
+                moduleName: "Historical Data",
+                reportTitle: `Audit Trail (${moduleFilter.toUpperCase()})`,
+                statusLabel: "AUDIT LOG",
+                location: `Filter: ${moduleFilter}`,
+                coordinates: `${filtered.length} persisted runs`,
+                providers: ["ASTRA Prediction Store"],
+                kpis: [
+                  { label: "Total Records", value: `${filtered.length}`, sub: `Filter: ${moduleFilter}` },
+                  { label: "Selected Compare", value: `${compareRuns.length} / 2`, sub: "Side-by-side runs" },
+                  { label: "Latest Module", value: String(filtered[0]?.module || "—").toUpperCase(), sub: filtered[0]?.model_name || "" },
+                  { label: "Latest Confidence", value: filtered[0] ? `${Math.round((filtered[0].confidence || 0) * 100)}%` : "—", sub: String(filtered[0]?.created_at || "").slice(0, 16) },
+                ],
+                tables: [
+                  {
+                    title: "Persisted Prediction Audit Log (Latest 15)",
+                    head: ["ID", "Module", "Model", "Confidence", "Output Summary", "Timestamp"],
+                    body: filtered.slice(0, 15).map((p) => [
+                      p.id,
+                      String(p.module).toUpperCase(),
+                      p.model_name,
+                      `${Math.round((p.confidence || 0) * 100)}%`,
+                      formatOutputBadge(p.module, p.output_summary).text,
+                      String(p.created_at || "").slice(0, 16).replace("T", " "),
+                    ]),
+                  },
+                ],
+                recommendations: [
+                  "Review low-confidence historical runs alongside live telemetry drift.",
+                  "Use CSV export for bulk offline statistical audits.",
+                ],
+                filenamePrefix: "astra-historical-audit",
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
+          >
+            <Download className="w-3.5 h-3.5 text-[#2878C7]" />
+            Export Briefing PDF
+          </button>
           <button
             disabled={compareRuns.length !== 2}
             onClick={() => setShowCompare(true)}

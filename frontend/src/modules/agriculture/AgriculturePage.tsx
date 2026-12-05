@@ -30,8 +30,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { astraApi } from "../../services/api";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 import {
   AGRI_PRESETS,
   BriefingLang,
@@ -211,7 +211,84 @@ export function AgriculturePage() {
 
   // Stop speech synthesis on unmount
   useEffect(() => {
-    return () => {
+    const exportAgriPdf = () => {
+    const activeProviders = [
+      modisState.data ? "NASA ORNL MODIS (MOD13Q1)" : null,
+      meteoState.data ? "Open-Meteo Soil & ET0" : null,
+      powerState.data ? "NASA POWER AG (30d)" : null,
+      gibsLayer !== "none" ? "NASA GIBS WMTS" : null,
+    ].filter((x): x is string => Boolean(x));
+
+    generateAstraReport({
+      moduleName: "Agriculture AI",
+      reportTitle: `${selectedCrop.name} (Kc ${selectedCrop.kc})`,
+      statusLabel: risks.droughtRisk ? `DROUGHT ${risks.droughtRisk}` : "LIVE TELEMETRY",
+      location: locationName,
+      coordinates: `${coords.lat.toFixed(4)}°, ${coords.lon.toFixed(4)}°`,
+      polygonSummary: drawnArea
+        ? `${drawnArea.acres} acres (${drawnArea.hectares} ha) • Perimeter ${drawnArea.perimeterKm} km`
+        : `${effectiveAcres} acres (default plot)`,
+      providers: activeProviders,
+      kpis: [
+        {
+          label: "MODIS NDVI (250m)",
+          value: modisState.data ? `${modisState.data.ndvi}` : "Unavailable",
+          sub: modisState.data ? `${modisState.data.status} • ${modisState.data.acquisitionDate}` : "ORNL MODIS",
+        },
+        {
+          label: "Root-Zone Soil",
+          value: meteoState.data ? `${meteoState.data.currentSoilMoisturePct}%` : "Unavailable",
+          sub: meteoState.data ? `Soil Temp: ${meteoState.data.soilTemp6cmC}°C` : "Open-Meteo",
+        },
+        {
+          label: "7-Day Water Deficit",
+          value: waterStats ? `${waterStats.totalDeficitMm} mm` : "Unavailable",
+          sub: waterStats ? `${waterStats.totalDeficitLiters.toLocaleString()} L (${waterStats.totalSavedLiters.toLocaleString()} L saved)` : "",
+        },
+        {
+          label: "Drought & Pest Risk",
+          value: `${risks.droughtRisk ?? "N/A"} / ${risks.pestRisk ?? "N/A"}`,
+          sub: risks.pestNote || (powerState.data ? `30d Rain: ${powerState.data.totalRainfall30dMm} mm` : ""),
+        },
+      ],
+      tables: [
+        {
+          title: "Table 1: 7-Day Dynamic Irrigation & ET0 Schedule",
+          head: ["Day", "Rain / Prob", "ET0 / Max", "Irrigation Decision", "Field Advisory"],
+          body: schedule.map((r) => [
+            r.dayLabel,
+            `${r.precipMm} mm (${r.precipProbPct}%)`,
+            `${r.et0Mm} mm / ${r.tempMaxC}°C`,
+            r.decisionLabel,
+            r.fieldAdvisory,
+          ]),
+        },
+        {
+          title: "Table 2: Top 4 Recommended Crops for This Plot",
+          head: ["Rank", "Crop", "Suitability", "Water Tier", "Seasonal Need", "Live Basis"],
+          body: cropSuitability.slice(0, 4).map((c, idx) => [
+            `#${idx + 1}`,
+            `${c.crop.name} (Kc ${c.crop.kc})`,
+            `${c.scorePct}% Match`,
+            c.crop.waterTier,
+            `${(c.seasonalLiters / 1_000_000).toFixed(2)} ML`,
+            c.reason,
+          ]),
+        },
+      ],
+      recommendations: [
+        immediateAction || "Sync live Open-Meteo feed for today's irrigation guidance.",
+        ...(lossScan.anomalies.length > 0
+          ? lossScan.anomalies
+          : ["No severe drought, flood (>40 mm/day), or heatwave (>35°C) anomalies in 30-day NASA POWER scan."]),
+      ],
+      advisoryTitle: "Plain-Language Field Briefing",
+      advisoryText: briefingBullets.join("\n"),
+      filenamePrefix: `astra-agriculture-${locationName}`,
+    });
+  };
+
+  return () => {
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, []);
@@ -420,6 +497,83 @@ export function AgriculturePage() {
     return { anomalies, verdict };
   }, [powerState.data, modisState.data]);
 
+  const exportAgriPdf = () => {
+    const activeProviders = [
+      modisState.data ? "NASA ORNL MODIS (MOD13Q1)" : null,
+      meteoState.data ? "Open-Meteo Soil & ET0" : null,
+      powerState.data ? "NASA POWER AG (30d)" : null,
+      gibsLayer !== "none" ? "NASA GIBS WMTS" : null,
+    ].filter((x): x is string => Boolean(x));
+
+    generateAstraReport({
+      moduleName: "Agriculture AI",
+      reportTitle: `${selectedCrop.name} (Kc ${selectedCrop.kc})`,
+      statusLabel: risks.droughtRisk ? `DROUGHT ${risks.droughtRisk}` : "LIVE TELEMETRY",
+      location: locationName,
+      coordinates: `${coords.lat.toFixed(4)}°, ${coords.lon.toFixed(4)}°`,
+      polygonSummary: drawnArea
+        ? `${drawnArea.acres} acres (${drawnArea.hectares} ha) • Perimeter ${drawnArea.perimeterKm} km`
+        : `${effectiveAcres} acres (default plot)`,
+      providers: activeProviders,
+      kpis: [
+        {
+          label: "MODIS NDVI (250m)",
+          value: modisState.data ? `${modisState.data.ndvi}` : "Unavailable",
+          sub: modisState.data ? `${modisState.data.status} • ${modisState.data.acquisitionDate}` : "ORNL MODIS",
+        },
+        {
+          label: "Root-Zone Soil",
+          value: meteoState.data ? `${meteoState.data.currentSoilMoisturePct}%` : "Unavailable",
+          sub: meteoState.data ? `Soil Temp: ${meteoState.data.soilTemp6cmC}°C` : "Open-Meteo",
+        },
+        {
+          label: "7-Day Water Deficit",
+          value: waterStats ? `${waterStats.totalDeficitMm} mm` : "Unavailable",
+          sub: waterStats ? `${waterStats.totalDeficitLiters.toLocaleString()} L (${waterStats.totalSavedLiters.toLocaleString()} L saved)` : "",
+        },
+        {
+          label: "Drought & Pest Risk",
+          value: `${risks.droughtRisk ?? "N/A"} / ${risks.pestRisk ?? "N/A"}`,
+          sub: risks.pestNote || (powerState.data ? `30d Rain: ${powerState.data.totalRainfall30dMm} mm` : ""),
+        },
+      ],
+      tables: [
+        {
+          title: "Table 1: 7-Day Dynamic Irrigation & ET0 Schedule",
+          head: ["Day", "Rain / Prob", "ET0 / Max", "Irrigation Decision", "Field Advisory"],
+          body: schedule.map((r) => [
+            r.dayLabel,
+            `${r.precipMm} mm (${r.precipProbPct}%)`,
+            `${r.et0Mm} mm / ${r.tempMaxC}°C`,
+            r.decisionLabel,
+            r.fieldAdvisory,
+          ]),
+        },
+        {
+          title: "Table 2: Top 4 Recommended Crops for This Plot",
+          head: ["Rank", "Crop", "Suitability", "Water Tier", "Seasonal Need", "Live Basis"],
+          body: cropSuitability.slice(0, 4).map((c, idx) => [
+            `#${idx + 1}`,
+            `${c.crop.name} (Kc ${c.crop.kc})`,
+            `${c.scorePct}% Match`,
+            c.crop.waterTier,
+            `${(c.seasonalLiters / 1_000_000).toFixed(2)} ML`,
+            c.reason,
+          ]),
+        },
+      ],
+      recommendations: [
+        immediateAction || "Sync live Open-Meteo feed for today's irrigation guidance.",
+        ...(lossScan.anomalies.length > 0
+          ? lossScan.anomalies
+          : ["No severe drought, flood (>40 mm/day), or heatwave (>35°C) anomalies in 30-day NASA POWER scan."]),
+      ],
+      advisoryTitle: "Plain-Language Field Briefing",
+      advisoryText: briefingBullets.join("\n"),
+      filenamePrefix: `astra-agriculture-${locationName}`,
+    });
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -442,6 +596,14 @@ export function AgriculturePage() {
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#269B70] ${modisState.loading || meteoState.loading || powerState.loading ? "animate-spin" : ""}`} />
             Sync Live Feeds
+          </button>
+          <button
+            type="button"
+            onClick={exportAgriPdf}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#10243A] hover:bg-[#17314D] text-white text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5 text-[#20A69A]" />
+            Export Briefing PDF
           </button>
         </div>
       </div>
@@ -881,7 +1043,84 @@ export function AgriculturePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {cropSuitability.slice(0, 4).map((item, idx) => {
                 const isApplied = selectedCropId === item.crop.id;
-                return (
+                const exportAgriPdf = () => {
+    const activeProviders = [
+      modisState.data ? "NASA ORNL MODIS (MOD13Q1)" : null,
+      meteoState.data ? "Open-Meteo Soil & ET0" : null,
+      powerState.data ? "NASA POWER AG (30d)" : null,
+      gibsLayer !== "none" ? "NASA GIBS WMTS" : null,
+    ].filter((x): x is string => Boolean(x));
+
+    generateAstraReport({
+      moduleName: "Agriculture AI",
+      reportTitle: `${selectedCrop.name} (Kc ${selectedCrop.kc})`,
+      statusLabel: risks.droughtRisk ? `DROUGHT ${risks.droughtRisk}` : "LIVE TELEMETRY",
+      location: locationName,
+      coordinates: `${coords.lat.toFixed(4)}°, ${coords.lon.toFixed(4)}°`,
+      polygonSummary: drawnArea
+        ? `${drawnArea.acres} acres (${drawnArea.hectares} ha) • Perimeter ${drawnArea.perimeterKm} km`
+        : `${effectiveAcres} acres (default plot)`,
+      providers: activeProviders,
+      kpis: [
+        {
+          label: "MODIS NDVI (250m)",
+          value: modisState.data ? `${modisState.data.ndvi}` : "Unavailable",
+          sub: modisState.data ? `${modisState.data.status} • ${modisState.data.acquisitionDate}` : "ORNL MODIS",
+        },
+        {
+          label: "Root-Zone Soil",
+          value: meteoState.data ? `${meteoState.data.currentSoilMoisturePct}%` : "Unavailable",
+          sub: meteoState.data ? `Soil Temp: ${meteoState.data.soilTemp6cmC}°C` : "Open-Meteo",
+        },
+        {
+          label: "7-Day Water Deficit",
+          value: waterStats ? `${waterStats.totalDeficitMm} mm` : "Unavailable",
+          sub: waterStats ? `${waterStats.totalDeficitLiters.toLocaleString()} L (${waterStats.totalSavedLiters.toLocaleString()} L saved)` : "",
+        },
+        {
+          label: "Drought & Pest Risk",
+          value: `${risks.droughtRisk ?? "N/A"} / ${risks.pestRisk ?? "N/A"}`,
+          sub: risks.pestNote || (powerState.data ? `30d Rain: ${powerState.data.totalRainfall30dMm} mm` : ""),
+        },
+      ],
+      tables: [
+        {
+          title: "Table 1: 7-Day Dynamic Irrigation & ET0 Schedule",
+          head: ["Day", "Rain / Prob", "ET0 / Max", "Irrigation Decision", "Field Advisory"],
+          body: schedule.map((r) => [
+            r.dayLabel,
+            `${r.precipMm} mm (${r.precipProbPct}%)`,
+            `${r.et0Mm} mm / ${r.tempMaxC}°C`,
+            r.decisionLabel,
+            r.fieldAdvisory,
+          ]),
+        },
+        {
+          title: "Table 2: Top 4 Recommended Crops for This Plot",
+          head: ["Rank", "Crop", "Suitability", "Water Tier", "Seasonal Need", "Live Basis"],
+          body: cropSuitability.slice(0, 4).map((c, idx) => [
+            `#${idx + 1}`,
+            `${c.crop.name} (Kc ${c.crop.kc})`,
+            `${c.scorePct}% Match`,
+            c.crop.waterTier,
+            `${(c.seasonalLiters / 1_000_000).toFixed(2)} ML`,
+            c.reason,
+          ]),
+        },
+      ],
+      recommendations: [
+        immediateAction || "Sync live Open-Meteo feed for today's irrigation guidance.",
+        ...(lossScan.anomalies.length > 0
+          ? lossScan.anomalies
+          : ["No severe drought, flood (>40 mm/day), or heatwave (>35°C) anomalies in 30-day NASA POWER scan."]),
+      ],
+      advisoryTitle: "Plain-Language Field Briefing",
+      advisoryText: briefingBullets.join("\n"),
+      filenamePrefix: `astra-agriculture-${locationName}`,
+    });
+  };
+
+  return (
                   <div
                     key={item.crop.id}
                     className={`p-3.5 rounded-xl border transition space-y-2 ${
@@ -1133,23 +1372,7 @@ export function AgriculturePage() {
 
               <button
                 type="button"
-                onClick={() =>
-                  astraApi.exportReportPdf({
-                    location: `${locationName} (${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)})`,
-                    module: "Agriculture AI — Satellite Crop-Loss Verifier",
-                    risk_level: lossScan.verdict,
-                    confidence: modisState.data && powerState.data ? 0.94 : 0.78,
-                    summary_text: `Crop: ${selectedCrop.name} (Kc ${selectedCrop.kc}), Area: ${effectiveAcres} acres. MODIS NDVI: ${
-                      modisState.data ? `${modisState.data.ndvi} (${modisState.data.acquisitionDate})` : "Unavailable"
-                    }. NASA POWER 30d Rain: ${
-                      powerState.data ? `${powerState.data.totalRainfall30dMm} mm (${powerState.data.startDate} to ${powerState.data.endDate})` : "Unavailable"
-                    }. Verdict: ${lossScan.verdict}.`,
-                    recommendations: [
-                      immediateAction || "Verify live Open-Meteo feed",
-                      ...(lossScan.anomalies.length > 0 ? lossScan.anomalies : ["No severe drought, flood, or heatwave anomaly detected in 30-day window."]),
-                    ],
-                  })
-                }
+                onClick={exportAgriPdf}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#10243A] hover:bg-[#17314D] text-white text-xs font-semibold"
               >
                 <Download className="w-3.5 h-3.5 text-[#20A69A]" />

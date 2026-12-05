@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Line, LineChart, ResponsiveContainer } from "recharts";
-import { Activity, ChevronDown, ChevronUp, Pause, Play, RefreshCw, Terminal, Trash2 } from "lucide-react";
+import { Activity, ChevronDown, ChevronUp, Download, Pause, Play, RefreshCw, Terminal, Trash2 } from "lucide-react";
 import { astraApi } from "../../services/api";
 import { GeoIntelMap, MapMarker } from "../../maps/GeoIntelMap";
+import { generateAstraReport } from "../../utils/generateAstraReport";
 
 interface ProviderItem {
   code: string;
@@ -140,14 +141,53 @@ export function MonitoringPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-display font-bold text-[#172B43] flex items-center gap-2">
-          <Activity className="w-6 h-6 text-[#269B70]" />
-          Live Monitoring — Real-Time Telemetry & Ingestion Hub
-        </h1>
-        <p className="text-xs text-[#536579] mt-1">
-          Active satellite data streams, live latency sparklines, ingestion logs & footprint layers
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-display font-bold text-[#172B43] flex items-center gap-2">
+            <Activity className="w-6 h-6 text-[#269B70]" />
+            Live Monitoring — Real-Time Telemetry & Ingestion Hub
+          </h1>
+          <p className="text-xs text-[#536579] mt-1">
+            Active satellite data streams, live latency sparklines, ingestion logs & footprint layers
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            generateAstraReport({
+              moduleName: "Live Monitoring",
+              reportTitle: "Telemetry & Ingestion Hub",
+              statusLabel: avgLatency < 220 ? "NOMINAL" : "DEGRADED",
+              location: "Global Ingestion Network",
+              coordinates: `${visibleMarkers.length} active footprint markers`,
+              providers: providers.map((p) => p.name),
+              kpis: [
+                { label: "Active Providers", value: `${providers.length}`, sub: "Telemetry adapters" },
+                { label: "Avg API Latency", value: `${avgLatency} ms`, sub: "Rolling ping average" },
+                { label: "Footprint Markers", value: `${visibleMarkers.length}`, sub: "Sensors, passes & anomalies" },
+                { label: "Ingestion Stream", value: logPaused ? "PAUSED" : "LIVE", sub: `${logs.length} recent events` },
+              ],
+              tables: [
+                {
+                  title: "Provider Latency & Sync Status",
+                  head: ["Provider", "Agency", "Status", "Latency (ms)", "Last Synced"],
+                  body: providers.map((p) => [p.name, p.agency, p.status, `${p.latencyMs} ms`, p.lastSynced]),
+                },
+              ],
+              recommendations: [
+                "Verify any provider showing elevated latency via Test Ping.",
+                "Monitor ingestion log packets for fallback transitions.",
+              ],
+              advisoryTitle: "Recent Ingestion Log Snapshot",
+              advisoryText: logs.slice(0, 4).join("\n"),
+              filenamePrefix: "astra-live-monitoring",
+            })
+          }
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
+        >
+          <Download className="w-3.5 h-3.5 text-[#2878C7]" />
+          Export Briefing PDF
+        </button>
       </div>
 
       {/* 4-Metric KPI Bar */}
