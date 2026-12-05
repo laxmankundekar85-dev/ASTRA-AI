@@ -63,7 +63,7 @@ export function AgriSatelliteMap({
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 17,
+            maxzoom: 15,
             attribution: "Esri World Imagery",
           },
           osmLabels: {
@@ -72,7 +72,7 @@ export function AgriSatelliteMap({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 17,
+            maxzoom: 15,
           },
         },
         layers: [
@@ -82,6 +82,7 @@ export function AgriSatelliteMap({
       },
       center,
       zoom,
+      maxZoom: 18,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
