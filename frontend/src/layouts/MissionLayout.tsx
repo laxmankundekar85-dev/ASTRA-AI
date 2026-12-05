@@ -28,6 +28,15 @@ import { astraApi } from "../services/api";
 import { MissionCopilotDrawer } from "../components/MissionCopilotDrawer";
 import { useRegion, REGIONS } from "../context/RegionContext";
 import { useToast } from "../components/ToastProvider";
+import {
+  createOperatorAccount,
+  DEFAULT_OPERATOR_EMAIL,
+  DEFAULT_OPERATOR_PASS,
+  getActiveOperator,
+  signInOperator,
+  signOutOperator,
+  type OperatorSession,
+} from "../utils/operatorAuth";
 
 const NAV_GROUPS = [
   {
@@ -83,17 +92,36 @@ export function MissionLayout({ children }: { children: ReactNode }) {
   const [alerts, setAlerts] = useState<Array<any>>([]);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [email, setEmail] = useState("commander@astra-ai.org");
-  const [password, setPassword] = useState("AstraMission2026!");
-  const [authUser, setAuthUser] = useState<string | null>(() => localStorage.getItem("astra_user"));
+  const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
+  const [authReason, setAuthReason] = useState<string | null>(null);
+  const [operatorName, setOperatorName] = useState("");
+  const [email, setEmail] = useState(DEFAULT_OPERATOR_EMAIL);
+  const [password, setPassword] = useState(DEFAULT_OPERATOR_PASS);
+  const [operator, setOperator] = useState<OperatorSession | null>(() => getActiveOperator());
   const [authError, setAuthError] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
     const openHandler = () => setShowCopilot(true);
+    const authModalHandler = (e: Event) => {
+      const detail = (e as CustomEvent<{ reason?: string }>).detail;
+      setAuthReason(detail?.reason || null);
+      setAuthError("");
+      setAuthMode("signin");
+      setShowAuthModal(true);
+    };
+    const authChangedHandler = () => {
+      setOperator(getActiveOperator());
+    };
     window.addEventListener("astra-open-copilot", openHandler);
-    return () => window.removeEventListener("astra-open-copilot", openHandler);
+    window.addEventListener("astra-open-auth-modal", authModalHandler);
+    window.addEventListener("astra-auth-changed", authChangedHandler);
+    return () => {
+      window.removeEventListener("astra-open-copilot", openHandler);
+      window.removeEventListener("astra-open-auth-modal", authModalHandler);
+      window.removeEventListener("astra-auth-changed", authChangedHandler);
+    };
   }, []);
 
   // Ctrl+K / Cmd+K global command search shortcut
@@ -113,7 +141,7 @@ export function MissionLayout({ children }: { children: ReactNode }) {
     astraApi
       .getDashboard()
       .then((d: any) => setAlerts(d.alerts || []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Trigger resize event after sidebar collapse so CesiumJS/MapLibre/Three canvases reflow
@@ -127,13 +155,13 @@ export function MissionLayout({ children }: { children: ReactNode }) {
   const q = searchQuery.trim().toLowerCase();
   const searchResults = q
     ? [
-        ...ALL_NAV_ITEMS.filter((n) => n.label.toLowerCase().includes(q)).map((n) => ({
-          label: n.label,
-          to: n.to,
-          kind: "Module",
-        })),
-        ...QUICK_JUMP_ENTITIES.filter((e) => e.label.toLowerCase().includes(q)),
-      ].slice(0, 7)
+      ...ALL_NAV_ITEMS.filter((n) => n.label.toLowerCase().includes(q)).map((n) => ({
+        label: n.label,
+        to: n.to,
+        kind: "Module",
+      })),
+      ...QUICK_JUMP_ENTITIES.filter((e) => e.label.toLowerCase().includes(q)),
+    ].slice(0, 7)
     : [];
 
   const handleSearch = (e: React.FormEvent) => {
@@ -145,27 +173,34 @@ export function MissionLayout({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleAuthSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
-    try {
-      const res = await astraApi.login(email, password);
-      localStorage.setItem("astra_token", res.access_token);
-      localStorage.setItem("astra_user", res.user.full_name);
-      setAuthUser(res.user.full_name);
-      setShowAuthModal(false);
-      showToast(`Signed in as ${res.user.full_name}`);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Login failed");
+    const result =
+      authMode === "signin"
+        ? signInOperator(email, password)
+        : createOperatorAccount(operatorName, email, password);
+
+    if (!result.ok) {
+      setAuthError(result.error);
+      return;
     }
+
+    setOperator(result.session);
+    setShowAuthModal(false);
+    setAuthReason(null);
+    showToast(
+      authMode === "signin"
+        ? `Signed in as ${result.session.name}`
+        : `Operator account created for ${result.session.name}`
+    );
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("astra_token");
-    localStorage.removeItem("astra_user");
-    setAuthUser(null);
+    signOutOperator();
+    setOperator(null);
     setShowProfileMenu(false);
-    showToast("Session signed out", "info");
+    showToast("Signed out — Public Explorer mode active", "info");
   };
 
   const activeItem =
@@ -184,9 +219,8 @@ export function MissionLayout({ children }: { children: ReactNode }) {
 
       {/* Deep Navy Sidebar (#10243A) */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen bg-[#10243A] text-white flex flex-col justify-between transition-all duration-200 shadow-xl shrink-0 ${
-          collapsed ? "w-20" : "w-64"
-        } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        className={`fixed lg:sticky top-0 left-0 z-40 h-screen bg-[#10243A] text-white flex flex-col justify-between transition-all duration-200 shadow-xl shrink-0 ${collapsed ? "w-20" : "w-64"
+          } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
         <div className="flex flex-col flex-1 min-h-0">
           <div className="h-16 px-4 flex items-center justify-between border-b border-[#1E3B5A]">
@@ -262,10 +296,9 @@ export function MissionLayout({ children }: { children: ReactNode }) {
                       onClick={() => setSidebarOpen(false)}
                       title={collapsed ? label : undefined}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                          isActive
-                            ? "bg-gradient-to-r from-[#2878C7] to-[#20A69A] text-white shadow-md shadow-[#0868C5]/25"
-                            : "text-[#CBD5E1] hover:text-white hover:bg-[#17314D]"
+                        `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all ${isActive
+                          ? "bg-gradient-to-r from-[#2878C7] to-[#20A69A] text-white shadow-md shadow-[#0868C5]/25"
+                          : "text-[#CBD5E1] hover:text-white hover:bg-[#17314D]"
                         }`
                       }
                     >
@@ -285,10 +318,9 @@ export function MissionLayout({ children }: { children: ReactNode }) {
             onClick={() => setSidebarOpen(false)}
             title={collapsed ? "Settings" : undefined}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                isActive
-                  ? "bg-gradient-to-r from-[#2878C7] to-[#20A69A] text-white shadow-md shadow-[#0868C5]/25"
-                  : "text-[#CBD5E1] hover:text-white hover:bg-[#17314D]"
+              `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all ${isActive
+                ? "bg-gradient-to-r from-[#2878C7] to-[#20A69A] text-white shadow-md shadow-[#0868C5]/25"
+                : "text-[#CBD5E1] hover:text-white hover:bg-[#17314D]"
               }`
             }
           >
@@ -445,11 +477,10 @@ export function MissionLayout({ children }: { children: ReactNode }) {
 
             <button
               onClick={() => navigate("/settings")}
-              className={`p-2 rounded-xl border transition ${
-                location.pathname === "/settings"
+              className={`p-2 rounded-xl border transition ${location.pathname === "/settings"
                   ? "bg-[#2878C7] border-[#0868C5] text-white"
                   : "bg-[#F7F9FC] border-[#D8E1EB] text-[#536579] hover:text-[#2878C7] hover:border-[#2878C7]/40"
-              }`}
+                }`}
               title="Settings"
               aria-label="Settings"
             >
@@ -464,20 +495,40 @@ export function MissionLayout({ children }: { children: ReactNode }) {
               <span className="hidden md:inline">ASTRA Mission Commander</span>
             </button>
 
-            {/* Sign In / Commander Profile Dropdown */}
+            {/* Sign In / Operator Profile Pill */}
             <div className="relative">
-              <button
-                onClick={() => (authUser ? setShowProfileMenu((p) => !p) : setShowAuthModal(true))}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#2878C7] hover:bg-[#0868C5] text-white text-xs font-semibold shadow-sm transition"
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline max-w-[120px] truncate">{authUser || "Sign In"}</span>
-              </button>
-              {authUser && showProfileMenu && (
-                <div className="absolute right-0 top-11 w-52 bg-white border border-[#D8E1EB] rounded-xl shadow-xl p-2 z-50 text-xs">
+              {operator ? (
+                <button
+                  onClick={() => setShowProfileMenu((p) => !p)}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#10243A] hover:bg-[#17314D] text-white text-xs font-semibold shadow-sm border border-[#27496D] transition"
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-[#20A69A]" />
+                  <span className="hidden sm:inline max-w-[120px] truncate">{operator.name}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#20A69A]/20 text-[#20A69A] text-[9px] font-bold tracking-wider">
+                    OPERATOR
+                  </span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setAuthReason(null);
+                    setAuthError("");
+                    setShowAuthModal(true);
+                  }}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#2878C7] hover:bg-[#0868C5] text-white text-xs font-semibold shadow-sm transition"
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Sign In</span>
+                </button>
+              )}
+              {operator && showProfileMenu && (
+                <div className="absolute right-0 top-11 w-56 bg-white border border-[#D8E1EB] rounded-xl shadow-xl p-2 z-50 text-xs">
                   <div className="px-2.5 py-2 border-b border-[#D8E1EB]">
-                    <div className="font-bold text-[#172B43] truncate">{authUser}</div>
-                    <div className="text-[10px] text-[#269B70]">Authenticated Operator</div>
+                    <div className="font-bold text-[#172B43] truncate">{operator.name}</div>
+                    <div className="text-[10px] text-[#536579] truncate">{operator.email}</div>
+                    <div className="text-[10px] font-semibold text-[#269B70] mt-0.5">
+                      Authenticated Operator
+                    </div>
                   </div>
                   <button
                     onClick={handleLogout}
@@ -505,25 +556,88 @@ export function MissionLayout({ children }: { children: ReactNode }) {
       {showAuthModal && (
         <div className="fixed inset-0 z-50 bg-[#061321]/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="glass-panel-elevated w-full max-w-md p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-display font-bold text-[#172B43]">ASTRA Mission Control Sign-In</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-display font-bold text-[#172B43]">
+                ASTRA Mission Control {authMode === "signin" ? "Sign-In" : "Operator Registration"}
+              </h2>
               <button onClick={() => setShowAuthModal(false)} className="text-[#536579] hover:text-[#172B43]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleLogin} className="space-y-4">
+
+            {authReason && (
+              <div className="mb-3 p-2.5 rounded-xl bg-[#2878C7]/10 border border-[#2878C7]/30 text-xs font-medium text-[#0868C5]">
+                {authReason}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB] mb-4 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin");
+                  setAuthError("");
+                }}
+                className={`py-1.5 rounded-lg transition ${authMode === "signin" ? "bg-[#2878C7] text-white" : "text-[#536579] hover:text-[#172B43]"
+                  }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("register");
+                  setAuthError("");
+                }}
+                className={`py-1.5 rounded-lg transition ${authMode === "register" ? "bg-[#2878C7] text-white" : "text-[#536579] hover:text-[#172B43]"
+                  }`}
+              >
+                Create Operator Account
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+              {authMode === "register" && (
+                <div>
+                  <label className="block text-xs font-medium text-[#536579] mb-1">Operator Name</label>
+                  <input
+                    type="text"
+                    value={operatorName}
+                    onChange={(e) => setOperatorName(e.target.value)}
+                    placeholder="e.g. Dr. Aditi Rao"
+                    className="w-full bg-[#F7F9FC] border border-[#D8E1EB] rounded-xl px-3 py-2 text-sm text-[#172B43] focus:outline-none focus:border-[#2878C7]"
+                    required
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-[#536579] mb-1">Operator Email</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  placeholder="commander@astra-ai.org"
                   className="w-full bg-[#F7F9FC] border border-[#D8E1EB] rounded-xl px-3 py-2 text-sm text-[#172B43] focus:outline-none focus:border-[#2878C7]"
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#536579] mb-1">Password</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-[#536579]">Password</label>
+                  {authMode === "signin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail(DEFAULT_OPERATOR_EMAIL);
+                        setPassword(DEFAULT_OPERATOR_PASS);
+                        setAuthError("");
+                      }}
+                      className="text-[11px] font-medium text-[#2878C7] hover:underline"
+                    >
+                      Quick Fill Operator Credentials
+                    </button>
+                  )}
+                </div>
                 <input
                   type="password"
                   value={password}
@@ -532,12 +646,16 @@ export function MissionLayout({ children }: { children: ReactNode }) {
                   required
                 />
               </div>
-              {authError && <p className="text-xs text-[#D95C63]">{authError}</p>}
+              {authError && (
+                <p className="text-xs text-[#B4232C] bg-[#D95C63]/10 border border-[#D95C63]/30 rounded-lg px-2.5 py-1.5">
+                  {authError}
+                </p>
+              )}
               <button
                 type="submit"
                 className="w-full py-2.5 rounded-xl bg-[#2878C7] hover:bg-[#0868C5] text-white font-semibold text-sm transition"
               >
-                Authenticate Session
+                {authMode === "signin" ? "Authenticate Operator Session" : "Create & Sign In Operator"}
               </button>
             </form>
           </div>

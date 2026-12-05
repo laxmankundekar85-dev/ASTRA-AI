@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SavedZonesBar } from "../../components/SavedZonesBar";
 import {
   AlertTriangle,
   BatteryCharging,
@@ -630,6 +631,16 @@ export function EnergyPage() {
               </button>
             )}
           </div>
+          <SavedZonesBar
+            module="energy"
+            closedPolygon={closedPolygon}
+            defaultLabel={siteName || "Solar Site"}
+            onLoadPolygon={(poly) => {
+              setVertices(poly);
+              setClosedPolygon(poly);
+              setDrawingMode(false);
+            }}
+          />
         </div>
 
         {/* Right: Array, Tracker & Tariff Controls */}

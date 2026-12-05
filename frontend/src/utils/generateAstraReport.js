@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
+import { getActiveOperator } from "./operatorAuth";
 
 function getRiskPalette(riskLevel = "") {
   const r = String(riskLevel).toUpperCase();
@@ -65,7 +66,14 @@ export function generateAstraReport({
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(148, 163, 184);
-  doc.text(`${moduleName}${reportTitle ? `  •  ${reportTitle}` : ""}`, margin, 19);
+  doc.text(`${moduleName}${reportTitle ? `  •  ${reportTitle}` : ""}`, margin, 18.5);
+
+  const activeOp = getActiveOperator();
+  if (activeOp) {
+    doc.setFontSize(8);
+    doc.setTextColor(167, 243, 208);
+    doc.text(`Prepared for: ${activeOp.name} (${activeOp.email})`, margin, 24.5);
+  }
 
   // Right-aligned Status / Risk Pill with safe dynamic width
   const pillText = String(statusLabel || "ACTIVE").toUpperCase().slice(0, 26);

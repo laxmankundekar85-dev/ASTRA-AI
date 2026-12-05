@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SavedZonesBar } from "../../components/SavedZonesBar";
 import {
   AlertTriangle,
   Anchor,
@@ -634,6 +635,16 @@ export function OceanPage() {
               </button>
             )}
           </div>
+          <SavedZonesBar
+            module="ocean"
+            closedPolygon={closedPolygon}
+            defaultLabel={basinName || "Marine Zone"}
+            onLoadPolygon={(poly) => {
+              setVertices(poly);
+              setClosedPolygon(poly);
+              setDrawingMode(false);
+            }}
+          />
         </div>
 
         {/* 72-Hour Wave, Tide & SST Chart */}

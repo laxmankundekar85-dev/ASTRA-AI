@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SavedZonesBar } from "../../components/SavedZonesBar";
 import {
   AlertTriangle,
   Bug,
@@ -969,6 +970,16 @@ export function AgriculturePage() {
               </button>
             )}
           </div>
+          <SavedZonesBar
+            module="agriculture"
+            closedPolygon={closedPolygon}
+            defaultLabel={locationName || "Farm Plot"}
+            onLoadPolygon={(poly) => {
+              setVertices(poly);
+              setClosedPolygon(poly);
+              setDrawingMode(false);
+            }}
+          />
         </div>
       </div>
 

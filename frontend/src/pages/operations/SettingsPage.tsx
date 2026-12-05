@@ -31,6 +31,7 @@ import {
   loadMissionSettings,
   saveMissionSettings,
 } from "../../utils/missionSettings";
+import { getActiveOperator, openAuthModal, type OperatorSession } from "../../utils/operatorAuth";
 
 interface ProviderDef {
   id: string;
@@ -117,6 +118,7 @@ export function SettingsPage() {
   );
   const [webhookStatus, setWebhookStatus] = useState<string | null>(null);
   const [storageKb, setStorageKb] = useState<number>(() => getLocalStorageUsageKb());
+  const [operator, setOperator] = useState<OperatorSession | null>(() => getActiveOperator());
   const [sessionTs] = useState<string>(() => new Date().toLocaleString());
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
@@ -128,11 +130,29 @@ export function SettingsPage() {
     window.setTimeout(() => setToast(null), 3200);
   };
 
-  // Persist every settings change automatically to localStorage
   useEffect(() => {
+    const syncAuth = () => setOperator(getActiveOperator());
+    window.addEventListener("astra-auth-changed", syncAuth);
+    return () => window.removeEventListener("astra-auth-changed", syncAuth);
+  }, []);
+
+  // Persist general preferences automatically; custom thresholds/webhooks/API keys require Operator sign-in
+  useEffect(() => {
+    if (operator) {
+      saveMissionSettings(settings);
+      setStorageKb(getLocalStorageUsageKb());
+    }
+  }, [settings, operator]);
+
+  const handleSaveOperatorConfig = () => {
+    if (!operator) {
+      openAuthModal("Sign in as an Operator to save mission configurations");
+      return;
+    }
     saveMissionSettings(settings);
     setStorageKb(getLocalStorageUsageKb());
-  }, [settings]);
+    notify(`Saved mission configuration for ${operator.name}.`);
+  };
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -359,6 +379,10 @@ export function SettingsPage() {
   };
 
   const handleExportJson = () => {
+    if (!operator) {
+      openAuthModal("Sign in as an Operator to save mission configurations");
+      return;
+    }
     const payload = {
       exportedAt: new Date().toISOString(),
       provenanceMode: "STRICT_FAIL_CLOSED_LIVE",
@@ -474,18 +498,18 @@ export function SettingsPage() {
                   r.status === "healthy"
                     ? "bg-[#269B70]/15 text-[#1D7D59] border-[#269B70]/30"
                     : r.status === "degraded"
-                    ? "bg-amber-500/15 text-amber-700 border-amber-500/30"
-                    : r.status === "error"
-                    ? "bg-[#D95C63]/15 text-[#B4232C] border-[#D95C63]/30"
-                    : "bg-slate-100 text-slate-600 border-slate-200";
+                      ? "bg-amber-500/15 text-amber-700 border-amber-500/30"
+                      : r.status === "error"
+                        ? "bg-[#D95C63]/15 text-[#B4232C] border-[#D95C63]/30"
+                        : "bg-slate-100 text-slate-600 border-slate-200";
                 const dotClass =
                   r.status === "healthy"
                     ? "bg-[#269B70]"
                     : r.status === "degraded"
-                    ? "bg-amber-500"
-                    : r.status === "error"
-                    ? "bg-[#D95C63]"
-                    : "bg-slate-400";
+                      ? "bg-amber-500"
+                      : r.status === "error"
+                        ? "bg-[#D95C63]"
+                        : "bg-slate-400";
 
                 return (
                   <tr key={p.id} className="hover:bg-[#F7F9FC]/70">
@@ -503,12 +527,12 @@ export function SettingsPage() {
                         {r.status === "pinging"
                           ? "Checking"
                           : r.status === "healthy"
-                          ? "Healthy"
-                          : r.status === "degraded"
-                          ? "Slow"
-                          : r.status === "error"
-                          ? "Unavailable"
-                          : "Idle"}
+                            ? "Healthy"
+                            : r.status === "degraded"
+                              ? "Slow"
+                              : r.status === "error"
+                                ? "Unavailable"
+                                : "Idle"}
                       </span>
                     </td>
                     <td className="py-2.5 pl-3 text-right">
@@ -594,11 +618,10 @@ export function SettingsPage() {
                       setSettings((s) => ({ ...s, language: lang.id }));
                       notify(`Default briefing language saved: ${lang.label}`);
                     }}
-                    className={`py-2 rounded-xl font-semibold border transition ${
-                      settings.language === lang.id
+                    className={`py-2 rounded-xl font-semibold border transition ${settings.language === lang.id
                         ? "bg-[#2878C7] border-[#0868C5] text-white"
                         : "bg-[#F7F9FC] border-[#D8E1EB] text-[#172B43] hover:border-[#2878C7]"
-                    }`}
+                      }`}
                   >
                     {lang.label}
                   </button>
@@ -631,11 +654,10 @@ export function SettingsPage() {
                         homeLon: preset.lon,
                       }))
                     }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
-                      settings.homePreset === preset.id
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${settings.homePreset === preset.id
                         ? "bg-[#10243A] border-[#10243A] text-white"
                         : "bg-[#F7F9FC] border-[#D8E1EB] text-[#172B43] hover:border-[#2878C7]"
-                    }`}
+                      }`}
                   >
                     {preset.label}
                   </button>
@@ -725,11 +747,10 @@ export function SettingsPage() {
                     key={g.id}
                     type="button"
                     onClick={() => setSettings((s) => ({ ...s, graphicsQuality: g.id }))}
-                    className={`px-2 py-2 rounded-xl text-[11px] font-semibold border transition ${
-                      settings.graphicsQuality === g.id
+                    className={`px-2 py-2 rounded-xl text-[11px] font-semibold border transition ${settings.graphicsQuality === g.id
                         ? "bg-[#2878C7] border-[#0868C5] text-white"
                         : "bg-[#F7F9FC] border-[#D8E1EB] text-[#172B43] hover:border-[#2878C7]"
-                    }`}
+                      }`}
                   >
                     {g.label}
                   </button>
@@ -932,6 +953,15 @@ export function SettingsPage() {
           >
             <Download className="w-3.5 h-3.5" />
             Export Live Diagnostics Report (PDF)
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSaveOperatorConfig}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#269B70] hover:bg-[#1D7D59] text-white text-xs font-semibold transition"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Save Mission Configuration
           </button>
 
           <button

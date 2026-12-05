@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SavedZonesBar } from "../../components/SavedZonesBar";
 import {
   AlertTriangle,
   Check,
@@ -731,6 +732,16 @@ export function AtmospherePage() {
               </button>
             )}
           </div>
+          <SavedZonesBar
+            module="atmosphere"
+            closedPolygon={closedPolygon}
+            defaultLabel={locationName || "Air-Shed Zone"}
+            onLoadPolygon={(poly) => {
+              setVertices(poly);
+              setClosedPolygon(poly);
+              setDrawingMode(false);
+            }}
+          />
         </div>
 
         {/* Right: Chemical Ratio Attribution + Policy Simulator + NASA POWER 30d Baseline */}
