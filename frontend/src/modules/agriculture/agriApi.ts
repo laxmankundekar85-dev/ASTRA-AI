@@ -1,38 +1,35 @@
-export interface NasaPowerPoint {
-  date: string;
-  label: string;
-  tempC: number | null;
-  precipMm: number | null;
-  solarMj: number | null;
-  soilMoisturePct: number | null;
-  humidityPct: number | null;
+export interface CropProfile {
+  id: string;
+  name: string;
+  kc: number;
+  baseYieldTonnesPerAcre: number;
+  priceInrPerTonne: number;
+  optimalMoisturePct: [number, number];
 }
 
-export interface NasaPowerResult {
-  series: NasaPowerPoint[];
-  latest: {
-    tempC: number | null;
-    precipMm: number | null;
-    solarMj: number | null;
-    soilMoisturePct: number | null;
-    humidityPct: number | null;
-    lastValidDate: string | null;
-  };
-  startDate: string;
-  endDate: string;
+export const CROP_PROFILES: CropProfile[] = [
+  { id: "grapes", name: "Grapes", kc: 0.85, baseYieldTonnesPerAcre: 9.5, priceInrPerTonne: 48000, optimalMoisturePct: [24, 38] },
+  { id: "onion", name: "Onion", kc: 1.05, baseYieldTonnesPerAcre: 11.0, priceInrPerTonne: 22000, optimalMoisturePct: [26, 40] },
+  { id: "cotton", name: "Cotton", kc: 1.15, baseYieldTonnesPerAcre: 1.2, priceInrPerTonne: 68000, optimalMoisturePct: [22, 36] },
+  { id: "sugarcane", name: "Sugarcane", kc: 1.25, baseYieldTonnesPerAcre: 42.0, priceInrPerTonne: 3150, optimalMoisturePct: [28, 45] },
+  { id: "wheat", name: "Wheat", kc: 1.15, baseYieldTonnesPerAcre: 2.1, priceInrPerTonne: 23500, optimalMoisturePct: [22, 36] },
+  { id: "soybean", name: "Soybean", kc: 1.1, baseYieldTonnesPerAcre: 1.1, priceInrPerTonne: 46000, optimalMoisturePct: [24, 38] },
+];
+
+export interface PresetLocation {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  defaultCrop: string;
 }
 
-export interface OpenMeteoDay {
-  date: string;
-  dayLabel: string;
-  tempMaxC: number;
-  precipMm: number;
-  et0Mm: number;
-  netWaterMm: number;
-  decision: "SKIP_IRRIGATION" | "LIGHT_IRRIGATE" | "IRRIGATE";
-  action: string;
-  fertilizer: string;
-}
+export const AGRI_PRESETS: PresetLocation[] = [
+  { id: "nashik", name: "Nashik", lat: 19.9975, lon: 73.7898, defaultCrop: "grapes" },
+  { id: "marathwada", name: "Marathwada", lat: 19.8762, lon: 75.3433, defaultCrop: "cotton" },
+  { id: "punjab", name: "Punjab", lat: 30.901, lon: 75.8573, defaultCrop: "wheat" },
+  { id: "vidarbha", name: "Vidarbha", lat: 21.1458, lon: 79.0882, defaultCrop: "soybean" },
+];
 
 export type GibsLayerId = "none" | "true_color" | "ndvi" | "lst" | "soil_moisture";
 
@@ -40,6 +37,11 @@ export interface GibsLayerDef {
   id: GibsLayerId;
   label: string;
   maxzoom: number;
+  legendTitle: string;
+  legendGradient: string;
+  legendMin: string;
+  legendMid: string;
+  legendMax: string;
   buildUrl: (dateStr: string) => string;
 }
 
@@ -54,26 +56,43 @@ export function toPowerDate(isoDate: string): string {
 }
 
 export const DEFAULT_GIBS_DATE = formatDateOffsetDays(-8);
+export const MIN_GIBS_DATE = formatDateOffsetDays(-30);
+export const MAX_GIBS_DATE = formatDateOffsetDays(-1);
 
 export const GIBS_LAYERS: GibsLayerDef[] = [
   {
     id: "true_color",
-    label: "NASA MODIS True Color",
+    label: "True Color (MODIS Terra)",
     maxzoom: 9,
+    legendTitle: "MODIS Terra Corrected Reflectance",
+    legendGradient: "linear-gradient(90deg, #1e293b 0%, #65a30d 50%, #f8fafc 100%)",
+    legendMin: "Water / Shadow",
+    legendMid: "Vegetation",
+    legendMax: "Cloud / Bare Soil",
     buildUrl: (d) =>
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
   },
   {
     id: "ndvi",
-    label: "MODIS NDVI (8-Day)",
+    label: "NDVI 8-Day (MODIS Terra)",
     maxzoom: 9,
+    legendTitle: "MODIS 8-Day NDVI Index",
+    legendGradient: "linear-gradient(90deg, #92400e 0%, #eab308 45%, #15803d 100%)",
+    legendMin: "< 0.2 Bare",
+    legendMid: "0.4 Moderate",
+    legendMax: "> 0.7 Dense",
     buildUrl: (d) =>
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDVI_8Day/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`,
   },
   {
     id: "lst",
-    label: "MODIS Land Surface Temp",
+    label: "Land Surface Temp (MODIS)",
     maxzoom: 7,
+    legendTitle: "MODIS Daytime LST",
+    legendGradient: "linear-gradient(90deg, #2563eb 0%, #facc15 50%, #dc2626 100%)",
+    legendMin: "15°C Cool",
+    legendMid: "30°C Warm",
+    legendMax: "45°C+ Heat",
     buildUrl: (d) =>
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Land_Surface_Temp_Day/default/${d}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,
   },
@@ -81,22 +100,249 @@ export const GIBS_LAYERS: GibsLayerDef[] = [
     id: "soil_moisture",
     label: "SMAP Soil Moisture (L4)",
     maxzoom: 6,
+    legendTitle: "SMAP L4 Surface Moisture",
+    legendGradient: "linear-gradient(90deg, #d97706 0%, #38bdf8 55%, #1d4ed8 100%)",
+    legendMin: "Dry (<10%)",
+    legendMid: "Moist (25%)",
+    legendMax: "Wet (>45%)",
     buildUrl: (d) =>
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/SMAP_L4_Analyzed_Surface_Soil_Moisture/default/${d}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
   },
 ];
 
+// --- A. NASA ORNL MODIS REST API ---
+export interface ModisNdviResult {
+  ndvi: number;
+  acquisitionDate: string;
+  modisDateCode: string;
+  status: "Bare / Stressed" | "Moderate" | "Healthy";
+  fetchedAt: string;
+}
+
+export async function fetchOrnlModisNdvi(lat: number, lon: number): Promise<ModisNdviResult> {
+  const datesUrl = `https://modis.ornl.gov/rst/api/v1/MOD13Q1/dates?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`;
+  const datesResp = await fetch(datesUrl, { signal: AbortSignal.timeout(14000) });
+  if (!datesResp.ok) throw new Error(`ORNL MODIS dates HTTP ${datesResp.status}`);
+  const datesJson = await datesResp.json();
+  const datesList: Array<{ modis_date: string; calendar_date: string }> = datesJson?.dates || [];
+  if (datesList.length === 0) throw new Error("No MODIS dates available for coordinates");
+
+  // Try latest date (and up to 2 prior dates if fill value)
+  for (let idx = datesList.length - 1; idx >= Math.max(0, datesList.length - 3); idx--) {
+    const entry = datesList[idx];
+    const subsetUrl =
+      `https://modis.ornl.gov/rst/api/v1/MOD13Q1/subset?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+      `&band=250m_16_days_NDVI&startDate=${entry.modis_date}&endDate=${entry.modis_date}&kmAboveBelow=0&kmLeftRight=0`;
+    const subResp = await fetch(subsetUrl, { signal: AbortSignal.timeout(14000) });
+    if (!subResp.ok) continue;
+    const subJson = await subResp.json();
+    const rawArr: number[] = subJson?.subset?.[0]?.data || [];
+    const valid = rawArr.filter((v) => typeof v === "number" && v >= -2000 && v <= 10000);
+    if (valid.length > 0) {
+      const avgRaw = valid.reduce((a, b) => a + b, 0) / valid.length;
+      const ndvi = Number((avgRaw * 0.0001).toFixed(3));
+      const status: ModisNdviResult["status"] =
+        ndvi < 0.2 ? "Bare / Stressed" : ndvi <= 0.5 ? "Moderate" : "Healthy";
+      return {
+        ndvi,
+        acquisitionDate: entry.calendar_date,
+        modisDateCode: entry.modis_date,
+        status,
+        fetchedAt: new Date().toISOString(),
+      };
+    }
+  }
+  throw new Error("MODIS NDVI pixel returned fill values only");
+}
+
+// --- B. Open-Meteo Live Soil & 7-Day Forecast ---
+export interface OpenMeteoDayRow {
+  date: string;
+  dayLabel: string;
+  tempMaxC: number;
+  tempMinC: number;
+  precipMm: number;
+  precipProbPct: number;
+  et0Mm: number;
+  cropWaterNeedMm: number;
+  netDeficitMm: number;
+  litersPerAcre: number;
+  litersForFarm: number;
+  litersSavedForFarm: number;
+  skipIrrigation: boolean;
+  heatAlert: boolean;
+  decisionLabel: string;
+  fieldAdvisory: string;
+}
+
+export interface OpenMeteoLiveResult {
+  currentSoilMoisturePct: number; // soil_moisture_9_to_27cm * 100
+  surfaceMoisturePct: number; // soil_moisture_0_to_1cm * 100
+  soilTemp6cmC: number;
+  soilTemp0cmC: number;
+  relativeHumidityPct: number;
+  vpdKpa: number;
+  dailyRaw: Array<{
+    date: string;
+    tempMaxC: number;
+    tempMinC: number;
+    precipMm: number;
+    precipProbPct: number;
+    et0Mm: number;
+  }>;
+  fetchedAt: string;
+}
+
+export async function fetchOpenMeteoLive(lat: number, lon: number): Promise<OpenMeteoLiveResult> {
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+    `&hourly=soil_moisture_0_to_1cm,soil_moisture_3_to_9cm,soil_moisture_9_to_27cm,soil_temperature_0cm,soil_temperature_6cm,relative_humidity_2m,vapour_pressure_deficit` +
+    `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration,precipitation_probability_max&timezone=auto`;
+
+  const resp = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!resp.ok) throw new Error(`Open-Meteo HTTP ${resp.status}`);
+  const data = await resp.json();
+
+  const hourly = data?.hourly || {};
+  const hTimes: string[] = hourly.time || [];
+  // Pick closest current hour index
+  const nowMs = Date.now();
+  let bestIdx = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < hTimes.length; i++) {
+    const diff = Math.abs(new Date(hTimes[i]).getTime() - nowMs);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestIdx = i;
+    }
+  }
+
+  const sm927 = Number(((hourly.soil_moisture_9_to_27cm?.[bestIdx] ?? 0) * 100).toFixed(1));
+  const sm01 = Number(((hourly.soil_moisture_0_to_1cm?.[bestIdx] ?? 0) * 100).toFixed(1));
+  const st6 = Number((hourly.soil_temperature_6cm?.[bestIdx] ?? 0).toFixed(1));
+  const st0 = Number((hourly.soil_temperature_0cm?.[bestIdx] ?? 0).toFixed(1));
+  const rh2m = Number((hourly.relative_humidity_2m?.[bestIdx] ?? 0).toFixed(0));
+  const vpd = Number((hourly.vapour_pressure_deficit?.[bestIdx] ?? 0).toFixed(2));
+
+  const daily = data?.daily || {};
+  const dTimes: string[] = daily.time || [];
+  const dailyRaw = dTimes.slice(0, 7).map((iso, i) => ({
+    date: iso,
+    tempMaxC: Number((daily.temperature_2m_max?.[i] ?? 0).toFixed(1)),
+    tempMinC: Number((daily.temperature_2m_min?.[i] ?? 0).toFixed(1)),
+    precipMm: Number((daily.precipitation_sum?.[i] ?? 0).toFixed(1)),
+    precipProbPct: Number(daily.precipitation_probability_max?.[i] ?? 0),
+    et0Mm: Number((daily.et0_fao_evapotranspiration?.[i] ?? 0).toFixed(1)),
+  }));
+
+  if (dailyRaw.length === 0) throw new Error("Open-Meteo returned empty forecast");
+
+  return {
+    currentSoilMoisturePct: sm927,
+    surfaceMoisturePct: sm01,
+    soilTemp6cmC: st6,
+    soilTemp0cmC: st0,
+    relativeHumidityPct: rh2m,
+    vpdKpa: vpd,
+    dailyRaw,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+const LITERS_PER_MM_PER_ACRE = 4046.8564224;
+
+export function buildDynamic7DaySchedule(
+  meteo: OpenMeteoLiveResult,
+  crop: CropProfile,
+  acres: number
+): OpenMeteoDayRow[] {
+  return meteo.dailyRaw.map((d) => {
+    const cropWaterNeedMm = Number((d.et0Mm * crop.kc).toFixed(1));
+    const netDeficitMm = Number(Math.max(0, cropWaterNeedMm - d.precipMm).toFixed(1));
+    const skipIrrigation = d.precipMm >= cropWaterNeedMm;
+    const heatAlert = d.tempMaxC > 35;
+
+    const litersPerAcre = Math.round(netDeficitMm * LITERS_PER_MM_PER_ACRE);
+    const litersForFarm = Math.round(litersPerAcre * acres);
+    const litersSavedForFarm = skipIrrigation
+      ? Math.round(cropWaterNeedMm * LITERS_PER_MM_PER_ACRE * acres)
+      : 0;
+
+    const dt = new Date(`${d.date}T00:00:00Z`);
+    const dayLabel = dt.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+
+    const decisionLabel = skipIrrigation
+      ? `SKIP IRRIGATION — Rain covers ET0 (${litersSavedForFarm.toLocaleString()} L saved)`
+      : `Irrigate ${netDeficitMm} mm (${litersPerAcre.toLocaleString()} L/ac)`;
+
+    let fieldAdvisory = "";
+    if (skipIrrigation) {
+      fieldAdvisory = "Hold foliar sprays (wash-off risk)";
+    } else if (heatAlert) {
+      fieldAdvisory = "Heat-stress alert: irrigate early morning";
+    } else if (d.precipProbPct >= 50) {
+      fieldAdvisory = `Monitor ${d.precipProbPct}% rain chance before scheduling pump`;
+    } else if (meteo.vpdKpa > 2.2) {
+      fieldAdvisory = `High VPD (${meteo.vpdKpa} kPa): split drip cycle for ${crop.name}`;
+    } else {
+      fieldAdvisory = `Optimal ET0 window for ${crop.name} (Kc ${crop.kc})`;
+    }
+
+    return {
+      date: d.date,
+      dayLabel,
+      tempMaxC: d.tempMaxC,
+      tempMinC: d.tempMinC,
+      precipMm: d.precipMm,
+      precipProbPct: d.precipProbPct,
+      et0Mm: d.et0Mm,
+      cropWaterNeedMm,
+      netDeficitMm,
+      litersPerAcre,
+      litersForFarm,
+      litersSavedForFarm,
+      skipIrrigation,
+      heatAlert,
+      decisionLabel,
+      fieldAdvisory,
+    };
+  });
+}
+
+// --- C. NASA POWER 30-Day Agro-Climatology ---
+export interface NasaPowerPoint {
+  date: string;
+  label: string;
+  tempC: number | null;
+  precipMm: number | null;
+  solarMj: number | null;
+  soilMoistureTopPct: number | null;
+  soilMoistureRootPct: number | null;
+  humidityPct: number | null;
+}
+
+export interface NasaPowerResult {
+  series: NasaPowerPoint[];
+  totalRainfall30dMm: number;
+  meanTemp30dC: number | null;
+  maxTemp30dC: number | null;
+  heatwaveDays: number;
+  heavyRainDays: number;
+  dryDays: number;
+  latestValidDate: string | null;
+  startDate: string;
+  endDate: string;
+  fetchedAt: string;
+}
+
 function cleanPowerVal(v: unknown): number | null {
   if (typeof v !== "number" || !Number.isFinite(v) || v <= -990) return null;
   return Number(v.toFixed(2));
-}
-
-function latestValid(series: NasaPowerPoint[], key: keyof Omit<NasaPowerPoint, "date" | "label">): { val: number | null; date: string | null } {
-  for (let i = series.length - 1; i >= 0; i--) {
-    const v = series[i][key];
-    if (v !== null) return { val: v, date: series[i].date };
-  }
-  return { val: null, date: null };
 }
 
 export async function fetchNasaPowerAgri(lat: number, lon: number): Promise<NasaPowerResult> {
@@ -107,11 +353,11 @@ export async function fetchNasaPowerAgri(lat: number, lon: number): Promise<Nasa
 
   const url =
     `https://power.larc.nasa.gov/api/temporal/daily/point?` +
-    `parameters=T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN,GWETTOP,RH2M` +
+    `parameters=T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN,GWETROOT,GWETTOP,RH2M` +
     `&community=AG&longitude=${lon.toFixed(4)}&latitude=${lat.toFixed(4)}` +
     `&start=${start}&end=${end}&format=JSON`;
 
-  const resp = await fetch(url);
+  const resp = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!resp.ok) throw new Error(`NASA POWER HTTP ${resp.status}`);
   const json = await resp.json();
   const params = json?.properties?.parameter || {};
@@ -119,21 +365,24 @@ export async function fetchNasaPowerAgri(lat: number, lon: number): Promise<Nasa
   const t2m = params.T2M || {};
   const precip = params.PRECTOTCORR || {};
   const solar = params.ALLSKY_SFC_SW_DWN || {};
-  const gwet = params.GWETTOP || {};
+  const gwetRoot = params.GWETROOT || {};
+  const gwetTop = params.GWETTOP || {};
   const rh = params.RH2M || {};
 
   const dates = Object.keys(t2m).sort();
   const series: NasaPowerPoint[] = dates
     .map((d) => {
       const iso = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
-      const gwetRaw = cleanPowerVal(gwet[d]);
+      const top = cleanPowerVal(gwetTop[d]);
+      const root = cleanPowerVal(gwetRoot[d]);
       return {
         date: iso,
         label: `${d.slice(4, 6)}/${d.slice(6, 8)}`,
         tempC: cleanPowerVal(t2m[d]),
         precipMm: cleanPowerVal(precip[d]),
         solarMj: cleanPowerVal(solar[d]),
-        soilMoisturePct: gwetRaw !== null ? Number((gwetRaw * 100).toFixed(1)) : null,
+        soilMoistureTopPct: top !== null ? Number((top * 100).toFixed(1)) : null,
+        soilMoistureRootPct: root !== null ? Number((root * 100).toFixed(1)) : null,
         humidityPct: cleanPowerVal(rh[d]),
       };
     })
@@ -142,94 +391,39 @@ export async function fetchNasaPowerAgri(lat: number, lon: number): Promise<Nasa
         pt.tempC !== null ||
         pt.precipMm !== null ||
         pt.solarMj !== null ||
-        pt.soilMoisturePct !== null
+        pt.soilMoistureTopPct !== null ||
+        pt.soilMoistureRootPct !== null
     );
 
-  const tLatest = latestValid(series, "tempC");
-  const pLatest = latestValid(series, "precipMm");
-  const sLatest = latestValid(series, "solarMj");
-  const mLatest = latestValid(series, "soilMoisturePct");
-  const hLatest = latestValid(series, "humidityPct");
+  if (series.length === 0) throw new Error("NASA POWER returned only -999 fill values");
+
+  const validTemps = series.map((s) => s.tempC).filter((v): v is number => v !== null);
+  const validPrecips = series.map((s) => s.precipMm).filter((v): v is number => v !== null);
+  const totalRainfall30dMm = Number(validPrecips.reduce((a, b) => a + b, 0).toFixed(1));
+  const meanTemp30dC = validTemps.length
+    ? Number((validTemps.reduce((a, b) => a + b, 0) / validTemps.length).toFixed(1))
+    : null;
+  const maxTemp30dC = validTemps.length ? Math.max(...validTemps) : null;
+  const heatwaveDays = validTemps.filter((t) => t > 35).length;
+  const heavyRainDays = validPrecips.filter((p) => p > 40).length;
+  const dryDays = validPrecips.filter((p) => p < 1).length;
 
   return {
     series,
-    latest: {
-      tempC: tLatest.val,
-      precipMm: pLatest.val,
-      solarMj: sLatest.val,
-      soilMoisturePct: mLatest.val,
-      humidityPct: hLatest.val,
-      lastValidDate: mLatest.date || tLatest.date,
-    },
+    totalRainfall30dMm,
+    meanTemp30dC,
+    maxTemp30dC,
+    heatwaveDays,
+    heavyRainDays,
+    dryDays,
+    latestValidDate: series[series.length - 1]?.date || null,
     startDate: startIso,
     endDate: endIso,
+    fetchedAt: new Date().toISOString(),
   };
 }
 
-export async function fetchOpenMeteo7DayForecast(
-  lat: number,
-  lon: number,
-  soilMoisturePct: number,
-  healthStatus: string
-): Promise<OpenMeteoDay[]> {
-  const url =
-    `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
-    `&daily=temperature_2m_max,precipitation_sum,et0_fao_evapotranspiration&timezone=auto`;
-
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`Open-Meteo HTTP ${resp.status}`);
-  const data = await resp.json();
-  const daily = data?.daily || {};
-  const times: string[] = daily.time || [];
-  const tmax: number[] = daily.temperature_2m_max || [];
-  const rain: number[] = daily.precipitation_sum || [];
-  const et0: number[] = daily.et0_fao_evapotranspiration || [];
-
-  return times.slice(0, 7).map((iso, idx) => {
-    const p = Number((rain[idx] ?? 0).toFixed(1));
-    const e = Number((et0[idx] ?? 4.2).toFixed(1));
-    const t = Number((tmax[idx] ?? 30).toFixed(1));
-    const deficit = Number(Math.max(0, e - p).toFixed(1));
-
-    let decision: OpenMeteoDay["decision"] = "LIGHT_IRRIGATE";
-    let action = `Light Drip (${Math.max(8, Math.round(deficit * 3.5))} mm)`;
-    let fertilizer = idx === 0 ? "Foliar K2O (1.5%)" : idx === 4 ? "NPK 19:19:19 fertigation" : "Hold Nitrogen";
-
-    if (healthStatus === "WATERLOGGED" || p >= 6.0 || (soilMoisturePct >= 55 && p >= 2.0)) {
-      decision = "SKIP_IRRIGATION";
-      action =
-        p >= 6.0
-          ? `Skip Irrigation (Forecast Rain ${p} mm)`
-          : "Skip Irrigation (Adequate Soil Moisture)";
-      fertilizer = p >= 10 ? "Delay spray (leaching risk)" : "Drainage & root aeration check";
-    } else if (soilMoisturePct < 28 || deficit >= 4.0) {
-      decision = "IRRIGATE";
-      const recMm = Math.min(32, Math.max(14, Math.round(deficit * 4.5)));
-      action = `Irrigate ${recMm} mm (ET0 ${e} mm)`;
-      fertilizer = idx === 2 ? "Micronutrient Zn+B" : fertilizer;
-    } else if (deficit < 2.2 && soilMoisturePct >= 34) {
-      decision = "SKIP_IRRIGATION";
-      action = "Skip Irrigation (Low ET0 Demand)";
-      fertilizer = "Canopy & pest trap inspection";
-    }
-
-    const dt = new Date(`${iso}T00:00:00Z`);
-    const dayLabel = dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-
-    return {
-      date: iso,
-      dayLabel,
-      tempMaxC: t,
-      precipMm: p,
-      et0Mm: e,
-      netWaterMm: deficit,
-      decision,
-      action,
-      fertilizer,
-    };
-  });
-}
-
+// --- Nominatim & Geodesic Area ---
 export interface NominatimPlace {
   display_name: string;
   lat: number;
@@ -249,10 +443,6 @@ export async function searchLocationNominatim(query: string): Promise<NominatimP
   }));
 }
 
-/**
- * Compute geodesic polygon area in square meters, hectares, and acres
- * using the spherical excess formula on WGS84 mean Earth radius (6378137 m).
- */
 export function computeGeodesicArea(ringLonLat: Array<[number, number]>): {
   sqMeters: number;
   hectares: number;
@@ -277,12 +467,103 @@ export function computeGeodesicArea(ringLonLat: Array<[number, number]>): {
   }
 
   const sqMeters = Math.abs((area * R * R) / 2);
-  const hectares = sqMeters / 10000;
-  const acres = sqMeters / 4046.8564224;
   return {
     sqMeters,
-    hectares: Number(hectares.toFixed(2)),
-    acres: Number(acres.toFixed(2)),
+    hectares: Number((sqMeters / 10000).toFixed(2)),
+    acres: Number((sqMeters / 4046.8564224).toFixed(2)),
     centroid: [sumLon / ringLonLat.length, sumLat / ringLonLat.length],
   };
+}
+
+// --- Live Drought & Pest/Fungal Risk ---
+export function computeLiveRisks(
+  meteo: OpenMeteoLiveResult | null,
+  power: NasaPowerResult | null
+): { droughtRisk: "LOW" | "MODERATE" | "HIGH" | null; pestRisk: "LOW" | "MODERATE" | "HIGH" | null; pestNote: string } {
+  if (!meteo && !power) return { droughtRisk: null, pestRisk: null, pestNote: "" };
+
+  const sm = meteo?.currentSoilMoisturePct ?? null;
+  const rain30 = power?.totalRainfall30dMm ?? null;
+
+  let droughtRisk: "LOW" | "MODERATE" | "HIGH" | null = null;
+  if (sm !== null || rain30 !== null) {
+    if ((sm !== null && sm < 18) || (rain30 !== null && rain30 < 10 && (sm === null || sm < 25))) {
+      droughtRisk = "HIGH";
+    } else if ((sm !== null && sm < 26) || (rain30 !== null && rain30 < 25)) {
+      droughtRisk = "MODERATE";
+    } else {
+      droughtRisk = "LOW";
+    }
+  }
+
+  let pestRisk: "LOW" | "MODERATE" | "HIGH" | null = null;
+  let pestNote = "";
+  if (meteo) {
+    const rh = meteo.relativeHumidityPct;
+    const tmax = meteo.dailyRaw[0]?.tempMaxC ?? 0;
+    const vpd = meteo.vpdKpa;
+    if (rh >= 78 && tmax >= 22 && tmax <= 33 && vpd < 1.1) {
+      pestRisk = "HIGH";
+      pestNote = `Fungal risk (RH ${rh}%, VPD ${vpd} kPa)`;
+    } else if (rh >= 65 || tmax > 35) {
+      pestRisk = "MODERATE";
+      pestNote = tmax > 35 ? `Mite/thrips heat (Max ${tmax}°C)` : `Moderate humidity (${rh}%)`;
+    } else {
+      pestRisk = "LOW";
+      pestNote = `Favorable VPD (${vpd} kPa)`;
+    }
+  }
+
+  return { droughtRisk, pestRisk, pestNote };
+}
+
+// --- Multilingual Plain-Language Farmer Briefing (EN / MR / HI) ---
+export type BriefingLang = "en" | "mr" | "hi";
+
+export function buildMultilingualBriefing(
+  lang: BriefingLang,
+  crop: CropProfile,
+  locationName: string,
+  modis: ModisNdviResult | null,
+  meteo: OpenMeteoLiveResult | null,
+  schedule: OpenMeteoDayRow[]
+): string[] {
+  const ndviStr = modis ? `${modis.ndvi} (${modis.status})` : "unavailable";
+  const smStr = meteo ? `${meteo.currentSoilMoisturePct}%` : "unavailable";
+  const rain7d = Number(schedule.reduce((s, d) => s + d.precipMm, 0).toFixed(1));
+  const today = schedule[0];
+
+  if (lang === "mr") {
+    return [
+      `${locationName} येथील ${crop.name} पिकाचा उपग्रह NDVI ${ndviStr} आहे आणि जमिनीतील ओलावा ${smStr} आहे.`,
+      today
+        ? today.skipIrrigation
+          ? `आज पाणी देणे टाळा — पावसामुळे पिकाची पाण्याची गरज पूर्ण होत आहे (${today.litersSavedForFarm.toLocaleString()} लिटर बचत).`
+          : `आज ${crop.name} पिकासाठी ${today.netDeficitMm} मिमी (${today.litersPerAcre.toLocaleString()} लिटर/एकर) सिंचन करा.`
+        : `आजचा सिंचन अंदाज उपलब्ध नाही.`,
+      `पुढील ७ दिवसांत एकूण ${rain7d} मिमी पावसाचा अंदाज आहे; ${today?.heatAlert ? "दुपारचे तापमान ३५°C पेक्षा जास्त असल्याने सकाळी लवकर पाणी द्या." : "हवामानानुसार फवारणीचे नियोजन करा."}`,
+    ];
+  }
+
+  if (lang === "hi") {
+    return [
+      `${locationName} में ${crop.name} फसल का लाइव सैटेलाइट NDVI ${ndviStr} है और जड़ क्षेत्र की नमी ${smStr} है।`,
+      today
+        ? today.skipIrrigation
+          ? `आज सिंचाई रोकें — बारिश से फसल की पानी की जरूरत पूरी हो रही है (${today.litersSavedForFarm.toLocaleString()} लीटर बचत)।`
+          : `आज ${crop.name} के लिए ${today.netDeficitMm} मिमी (${today.litersPerAcre.toLocaleString()} लीटर/एकड़) सिंचाई करें।`
+        : `आज का सिंचाई पूर्वानुमान उपलब्ध नहीं है।`,
+      `अगले 7 दिनों में कुल ${rain7d} मिमी बारिश का अनुमान है; ${today?.heatAlert ? "तापमान 35°C से अधिक होने के कारण सुबह जल्दी सिंचाई करें।" : "मौसम के अनुसार स्प्रे और खाद की योजना बनाएं।"}`,
+    ];
+  }
+
+  return [
+    `Your ${crop.name} field in ${locationName} has a live MODIS NDVI of ${ndviStr} and root-zone soil moisture at ${smStr}.`,
+    today
+      ? today.skipIrrigation
+        ? `Skip irrigation today — forecast rain covers crop water demand, saving ${today.litersSavedForFarm.toLocaleString()} liters.`
+        : `Apply ${today.netDeficitMm} mm (${today.litersPerAcre.toLocaleString()} L/acre) today to match ${crop.name} evapotranspiration.`
+      : `Today's irrigation forecast is currently unavailable.`,
+    `7-day total forecast rainfall is ${rain7d} mm. ${today?.heatAlert ? "Daytime heat exceeds 35°C — irrigate early morning to reduce evaporation loss." : today?.fieldAdvisory || ""}`,
+  ];
 }

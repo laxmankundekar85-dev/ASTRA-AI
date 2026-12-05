@@ -28,7 +28,7 @@ interface AgriSatelliteMapProps {
 
 export function AgriSatelliteMap({
   center,
-  zoom = 6,
+  zoom = 7,
   markers,
   gibsLayer,
   gibsDate,
@@ -48,6 +48,8 @@ export function AgriSatelliteMap({
 
   drawingRef.current = drawingMode;
   onAddVertexRef.current = onAddVertex;
+
+  const activeGibsDef = GIBS_LAYERS.find((l) => l.id === gibsLayer);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -134,19 +136,16 @@ export function AgriSatelliteMap({
     };
   }, []);
 
-  // Fly when center changes
   useEffect(() => {
     if (!mapRef.current) return;
     mapRef.current.flyTo({ center, zoom, essential: true, duration: 900 });
   }, [center[0], center[1], zoom]);
 
-  // Cursor style for polygon drawing
   useEffect(() => {
     if (!mapRef.current) return;
     mapRef.current.getCanvas().style.cursor = drawingMode ? "crosshair" : "";
   }, [drawingMode]);
 
-  // Update NASA GIBS WMTS raster layer
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -195,7 +194,6 @@ export function AgriSatelliteMap({
     }
   }, [gibsLayer, gibsDate, gibsOpacity]);
 
-  // Update polygon / vertices GeoJSON
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReadyRef.current) return;
@@ -233,7 +231,6 @@ export function AgriSatelliteMap({
     src.setData({ type: "FeatureCollection", features });
   }, [vertices, closedPolygon]);
 
-  // Update zone markers
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -271,9 +268,22 @@ export function AgriSatelliteMap({
   }, [markers, onMarkerClick]);
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-[320px] sm:h-[380px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm"
-    />
+    <div className="relative w-full h-[320px] sm:h-[380px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm">
+      <div ref={containerRef} className="w-full h-full" />
+      {activeGibsDef && (
+        <div className="absolute bottom-3 left-3 z-10 bg-white/92 backdrop-blur-sm border border-[#D8E1EB] rounded-xl px-3 py-2 shadow-md max-w-[230px] pointer-events-none">
+          <div className="text-[10px] font-bold text-[#172B43] mb-1">{activeGibsDef.legendTitle}</div>
+          <div
+            className="h-2 w-full rounded-full"
+            style={{ background: activeGibsDef.legendGradient }}
+          />
+          <div className="flex justify-between text-[9px] font-mono text-[#536579] mt-1 gap-2">
+            <span>{activeGibsDef.legendMin}</span>
+            <span>{activeGibsDef.legendMid}</span>
+            <span>{activeGibsDef.legendMax}</span>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
