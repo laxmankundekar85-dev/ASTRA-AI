@@ -12,6 +12,7 @@ import { DashboardOverview } from "../types/astra";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useRegion } from "../context/RegionContext";
+import { getTodayLocalISO } from "../utils/dateHelpers";
 
 const PRESET_LOCATIONS: Array<{ name: string; lat: number; lon: number; alt: number }> = [
   { name: "Mumbai Coastline, India", lat: 19.076, lon: 72.8777, alt: 95000 },
@@ -33,7 +34,7 @@ export function Earth3DPage() {
   const { region } = useRegion();
   const [markers, setMarkers] = useState<GlobeMarker[]>([]);
   const [activeLayer, setActiveLayer] = useState<EarthLayerId>("satellite");
-  const [imageryDate, setImageryDate] = useState("2025-09-22");
+  const [imageryDate, setImageryDate] = useState(() => getTodayLocalISO());
   const [enableDayNight, setEnableDayNight] = useState(false);
   const [showAtmosphere, setShowAtmosphere] = useState(true);
   const [showOrbits, setShowOrbits] = useState(true);
@@ -263,10 +264,10 @@ export function Earth3DPage() {
                 <input
                   type="date"
                   value={imageryDate}
-                  max="2025-11-30"
+                  max={getTodayLocalISO()}
                   onChange={(e) => e.target.value && setImageryDate(e.target.value)}
                   className="px-2 py-1 rounded-lg text-[11px] font-mono bg-[#F7F9FC] border border-[#D8E1EB] text-[#172B43]"
-                  title="Select custom historical NASA GIBS acquisition date"
+                  title="Select NASA GIBS acquisition date"
                 />
               )}
             </div>

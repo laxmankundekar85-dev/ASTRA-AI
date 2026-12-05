@@ -1,3 +1,5 @@
+import { getTodayLocalISO, resolveGibsTimeSegment } from "../../utils/dateHelpers";
+
 export type AtmoGibsLayerId = "none" | "aod" | "co" | "no2" | "true_color";
 export type PolicyId = "baseline" | "odd_even" | "industrial_cap" | "construction_halt";
 export type HealthLang = "en" | "mr" | "hi";
@@ -23,7 +25,7 @@ export function formatIsoDateOffset(daysOffset: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export const DEFAULT_ATMO_GIBS_DATE = formatIsoDateOffset(-3);
+export const DEFAULT_ATMO_GIBS_DATE = getTodayLocalISO();
 
 export const ATMO_GIBS_LAYERS: Array<{
   id: Exclude<AtmoGibsLayerId, "none">;
@@ -44,7 +46,7 @@ export const ATMO_GIBS_LAYERS: Array<{
     legendMin: "0.0 Clear",
     legendMax: "1.0+ Dense Haze",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Aerosol/default/${d}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Aerosol/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
   },
   {
     id: "co",
@@ -55,7 +57,7 @@ export const ATMO_GIBS_LAYERS: Array<{
     legendMin: "Low CO",
     legendMax: "High Plume",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/AIRS_L2_Carbon_Monoxide_500hPa_Volume_Mixing_Ratio_Day/default/${d}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/AIRS_L2_Carbon_Monoxide_500hPa_Volume_Mixing_Ratio_Day/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
   },
   {
     id: "no2",
@@ -66,7 +68,7 @@ export const ATMO_GIBS_LAYERS: Array<{
     legendMin: "Background",
     legendMax: "Urban Hotspot",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/OMI_Nitrogen_Dioxide_Tropo_Column/default/${d}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/OMI_Nitrogen_Dioxide_Tropo_Column/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
   },
   {
     id: "true_color",
@@ -77,7 +79,7 @@ export const ATMO_GIBS_LAYERS: Array<{
     legendMin: "Surface",
     legendMax: "Cloud / Smoke",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
   },
 ];
 

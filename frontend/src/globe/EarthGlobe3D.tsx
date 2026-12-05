@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as Cesium from "cesium";
+import { resolveGibsTimeSegment } from "../utils/dateHelpers";
 import {
   AlertTriangle,
   Cloud,
@@ -143,6 +144,7 @@ export interface CameraTarget {
 }
 
 function buildImageryProvider(layerId: EarthLayerId, dateStr: string): Cesium.UrlTemplateImageryProvider {
+  const gibsDateSeg = resolveGibsTimeSegment(dateStr);
   switch (layerId) {
     case "blue_marble":
       return new Cesium.UrlTemplateImageryProvider({
@@ -152,13 +154,13 @@ function buildImageryProvider(layerId: EarthLayerId, dateStr: string): Cesium.Ur
       });
     case "true_color":
       return new Cesium.UrlTemplateImageryProvider({
-        url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${dateStr}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+        url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${gibsDateSeg}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
         maximumLevel: 9,
         credit: "NASA GIBS / VIIRS SNPP",
       });
     case "clouds":
       return new Cesium.UrlTemplateImageryProvider({
-        url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/${dateStr}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+        url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/${gibsDateSeg}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
         maximumLevel: 9,
         credit: "NASA GIBS / VIIRS NOAA-20",
       });
@@ -176,7 +178,7 @@ function buildImageryProvider(layerId: EarthLayerId, dateStr: string): Cesium.Ur
       });
     case "air_quality":
       return new Cesium.UrlTemplateImageryProvider({
-        url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Aerosol/default/${dateStr}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+        url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Aerosol/default/${gibsDateSeg}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
         maximumLevel: 6,
         credit: "NASA GIBS / MODIS Aerosol",
       });

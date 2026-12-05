@@ -7,6 +7,7 @@ import {
   DEFAULT_PRE_EVENT_DATE,
   DISASTER_GIBS_LAYERS,
 } from "./disasterApi";
+import { getTodayLocalISO } from "../../utils/dateHelpers";
 
 interface GibsChangeComparatorProps {
   lat: number;
@@ -143,6 +144,7 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
             <input
               type="date"
               value={preDate}
+              max={getTodayLocalISO()}
               onChange={(e) => setPreDate(e.target.value)}
               className="bg-[#F7F9FC] border border-[#D8E1EB] rounded-lg px-2 py-1 text-xs text-[#172B43]"
             />
@@ -152,6 +154,7 @@ export function GibsChangeComparator({ lat, lon, title }: GibsChangeComparatorPr
             <input
               type="date"
               value={postDate}
+              max={getTodayLocalISO()}
               onChange={(e) => setPostDate(e.target.value)}
               className="bg-[#F7F9FC] border border-[#D8E1EB] rounded-lg px-2 py-1 text-xs text-[#172B43]"
             />

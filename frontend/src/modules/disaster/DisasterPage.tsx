@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
 import { generateAstraReport } from "../../utils/generateAstraReport";
+import { getTodayLocalISO } from "../../utils/dateHelpers";
 import {
   buildCapBroadcast,
   CapLang,
@@ -661,6 +662,7 @@ export function DisasterPage() {
             <input
               type="date"
               value={gibsDate}
+              max={getTodayLocalISO()}
               onChange={(e) => setGibsDate(e.target.value)}
               className="bg-[#F7F9FC] border border-[#D8E1EB] rounded-xl px-2.5 py-1.5 text-xs text-[#172B43]"
             />

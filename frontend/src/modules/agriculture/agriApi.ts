@@ -1,3 +1,5 @@
+import { getTodayLocalISO, resolveGibsTimeSegment } from "../../utils/dateHelpers";
+
 export type CropSeason = "Rabi" | "Kharif" | "Zaid";
 
 export interface CropProfile {
@@ -68,9 +70,9 @@ export function toPowerDate(isoDate: string): string {
   return isoDate.replace(/-/g, "");
 }
 
-export const DEFAULT_GIBS_DATE = formatDateOffsetDays(-8);
+export const DEFAULT_GIBS_DATE = getTodayLocalISO();
 export const MIN_GIBS_DATE = formatDateOffsetDays(-30);
-export const MAX_GIBS_DATE = formatDateOffsetDays(-1);
+export const MAX_GIBS_DATE = getTodayLocalISO();
 
 export const GIBS_LAYERS: GibsLayerDef[] = [
   {
@@ -83,7 +85,7 @@ export const GIBS_LAYERS: GibsLayerDef[] = [
     legendMid: "Vegetation",
     legendMax: "Cloud / Bare Soil",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
   },
   {
     id: "ndvi",
@@ -95,7 +97,7 @@ export const GIBS_LAYERS: GibsLayerDef[] = [
     legendMid: "0.4 Moderate",
     legendMax: "> 0.7 Dense",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDVI_8Day/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDVI_8Day/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`,
   },
   {
     id: "lst",
@@ -107,7 +109,7 @@ export const GIBS_LAYERS: GibsLayerDef[] = [
     legendMid: "30°C Warm",
     legendMax: "45°C+ Heat",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Land_Surface_Temp_Day/default/${d}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Land_Surface_Temp_Day/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,
   },
   {
     id: "soil_moisture",
@@ -119,7 +121,7 @@ export const GIBS_LAYERS: GibsLayerDef[] = [
     legendMid: "Moist (25%)",
     legendMax: "Wet (>45%)",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/SMAP_L4_Analyzed_Surface_Soil_Moisture/default/${d}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/SMAP_L4_Analyzed_Surface_Soil_Moisture/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
   },
 ];
 

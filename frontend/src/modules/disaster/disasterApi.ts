@@ -1,3 +1,5 @@
+import { getTodayLocalISO, resolveGibsTimeSegment } from "../../utils/dateHelpers";
+
 export type HazardCategory = "wildfire" | "earthquake" | "storm" | "flood" | "volcano";
 export type HazardFilter = "all" | "wildfire" | "earthquake" | "storm" | "flood";
 export type RegionScope = "south_asia" | "global";
@@ -51,7 +53,7 @@ export function formatIsoDateOffset(daysOffset: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export const DEFAULT_DISASTER_GIBS_DATE = formatIsoDateOffset(-2);
+export const DEFAULT_DISASTER_GIBS_DATE = getTodayLocalISO();
 export const DEFAULT_PRE_EVENT_DATE = formatIsoDateOffset(-30);
 
 export const DISASTER_GIBS_LAYERS: Array<{
@@ -73,7 +75,7 @@ export const DISASTER_GIBS_LAYERS: Array<{
     legendMin: "Ocean / Shadow",
     legendMax: "Land / Cloud",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
   },
   {
     id: "fires",
@@ -84,7 +86,7 @@ export const DISASTER_GIBS_LAYERS: Array<{
     legendMin: "Warm Hotspot",
     legendMax: "High FRP Fire",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Thermal_Anomalies_Day/default/${d}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Thermal_Anomalies_Day/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png`,
   },
   {
     id: "precipitation",
@@ -95,7 +97,7 @@ export const DISASTER_GIBS_LAYERS: Array<{
     legendMin: "Light Rain",
     legendMax: "Heavy Storm",
     buildUrl: (d) =>
-      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${d}T00:00:00Z/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${resolveGibsTimeSegment(d, true)}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
   },
 ];
 
