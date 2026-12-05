@@ -41,6 +41,7 @@ import {
   computeLiveRisks,
   CROP_PROFILES,
   DEFAULT_GIBS_DATE,
+  evaluateCropSuitability,
   fetchNasaPowerAgri,
   fetchOpenMeteoLive,
   fetchOrnlModisNdvi,
@@ -52,6 +53,7 @@ import {
   NasaPowerResult,
   NominatimPlace,
   OpenMeteoLiveResult,
+  reverseGeocodeNominatim,
   searchLocationNominatim,
 } from "./agriApi";
 import { AgriSatelliteMap } from "./AgriSatelliteMap";
@@ -105,7 +107,13 @@ export function AgriculturePage() {
   const [drawingMode, setDrawingMode] = useState(false);
   const [vertices, setVertices] = useState<Array<[number, number]>>([]);
   const [closedPolygon, setClosedPolygon] = useState<Array<[number, number]> | null>(null);
-  const [drawnArea, setDrawnArea] = useState<{ acres: number; hectares: number } | null>(null);
+  const [drawnArea, setDrawnArea] = useState<{
+    acres: number;
+    hectares: number;
+    perimeterKm: number;
+    centroid: [number, number];
+  } | null>(null);
+  const [pendingAutoCrop, setPendingAutoCrop] = useState(false);
 
   // Simulator sliders
   const [simAcres, setSimAcres] = useState(5);
@@ -240,16 +248,28 @@ export function AgriculturePage() {
     setCoords({ lat: p.lat, lon: p.lon, zoom: 10 });
   };
 
-  const finishPolygon = () => {
+  const finishPolygon = async () => {
     if (vertices.length < 3) return;
     const area = computeGeodesicArea(vertices);
     setClosedPolygon(vertices);
-    setDrawnArea({ acres: area.acres, hectares: area.hectares });
+    setDrawnArea({
+      acres: area.acres,
+      hectares: area.hectares,
+      perimeterKm: area.perimeterKm,
+      centroid: area.centroid,
+    });
     setSimAcres(Math.max(1, Math.round(area.acres)));
     setDrawingMode(false);
+    setPendingAutoCrop(true);
     const [cLon, cLat] = area.centroid;
-    setLocationName(`Custom Plot (${area.acres} ac)`);
+    setLocationName(`Resolving plot (${cLat.toFixed(3)}°, ${cLon.toFixed(3)}°)...`);
     setCoords({ lat: cLat, lon: cLon, zoom: 13 });
+    try {
+      const resolved = await reverseGeocodeNominatim(cLat, cLon);
+      setLocationName(resolved);
+    } catch {
+      setLocationName(`${cLat.toFixed(4)}°, ${cLon.toFixed(4)}°`);
+    }
   };
 
   const clearPolygon = () => {
@@ -257,8 +277,23 @@ export function AgriculturePage() {
     setVertices([]);
     setClosedPolygon(null);
     setDrawnArea(null);
+    setPendingAutoCrop(false);
     setSimAcres(5);
   };
+
+  // Live 12-crop suitability evaluation for the active location / drawn plot
+  const cropSuitability = useMemo(
+    () => evaluateCropSuitability(meteoState.data, powerState.data, effectiveAcres),
+    [meteoState.data, powerState.data, effectiveAcres]
+  );
+
+  // Auto-select #1 highest-scoring suitable crop when a new polygon is drawn
+  useEffect(() => {
+    if (pendingAutoCrop && !meteoState.loading && !powerState.loading && cropSuitability.length > 0) {
+      setSelectedCropId(cropSuitability[0].crop.id);
+      setPendingAutoCrop(false);
+    }
+  }, [pendingAutoCrop, meteoState.loading, powerState.loading, cropSuitability]);
 
   // Dynamic 7-day schedule
   const schedule = useMemo(() => {
@@ -748,6 +783,130 @@ export function AgriculturePage() {
           </div>
         </div>
       </div>
+
+      {/* Drawn Plot Profile & Live Crop Suitability Engine (auto-appears when polygon drawn) */}
+      {drawnArea && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div className="xl:col-span-5 glass-panel-emerald p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-[#269B70]" />
+                Drawn Plot Profile
+              </h2>
+              <ProvenanceBadge mode="LIVE" />
+            </div>
+
+            <div className="p-3 rounded-xl bg-white/80 border border-[#D8E1EB] text-xs space-y-1">
+              <div className="text-[11px] text-[#536579]">Resolved Location</div>
+              <div className="font-bold text-[#172B43]">{locationName}</div>
+              <div className="font-mono text-[11px] text-[#536579]">
+                Centroid: {drawnArea.centroid[1].toFixed(5)}°, {drawnArea.centroid[0].toFixed(5)}°
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="p-3 rounded-xl bg-white/80 border border-[#D8E1EB]">
+                <div className="text-[11px] text-[#536579]">Area</div>
+                <div className="font-display font-bold text-[#269B70] text-base">
+                  {drawnArea.acres} ac
+                </div>
+                <div className="text-[10px] text-[#536579]">{drawnArea.hectares} hectares</div>
+              </div>
+              <div className="p-3 rounded-xl bg-white/80 border border-[#D8E1EB]">
+                <div className="text-[11px] text-[#536579]">Perimeter &amp; Elevation</div>
+                <div className="font-display font-bold text-[#0868C5] text-base">
+                  {drawnArea.perimeterKm} km
+                </div>
+                <div className="text-[10px] text-[#536579]">
+                  Elev: {meteoState.data?.elevationM !== null && meteoState.data?.elevationM !== undefined ? `${meteoState.data.elevationM} m` : "—"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-white/80 border border-[#D8E1EB]">
+                <div className="text-[11px] text-[#536579]">Live MODIS NDVI</div>
+                <div className="font-bold text-[#172B43] mt-0.5">
+                  {modisState.data ? `${modisState.data.ndvi} (${modisState.data.status})` : modisState.loading ? "Loading..." : "Unavailable"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-white/80 border border-[#D8E1EB]">
+                <div className="text-[11px] text-[#536579]">Soil &amp; 30d Rain</div>
+                <div className="font-bold text-[#172B43] mt-0.5">
+                  {meteoState.data ? `${meteoState.data.currentSoilMoisturePct}% / ${meteoState.data.soilTemp6cmC}°C` : "—"}
+                </div>
+                <div className="text-[10px] text-[#536579]">
+                  30d Rain: {powerState.data ? `${powerState.data.totalRainfall30dMm} mm` : "—"}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="xl:col-span-7 glass-panel p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
+                  <Sprout className="w-4 h-4 text-[#269B70]" />
+                  Recommended Crops for This Plot (Top 4 of 12)
+                </h2>
+                <p className="text-[11px] text-[#536579]">
+                  Scored against live Open-Meteo + NASA POWER temp, root-zone moisture, solar irradiance &amp; {cropSuitability[0]?.season} season
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {cropSuitability.slice(0, 4).map((item, idx) => {
+                const isApplied = selectedCropId === item.crop.id;
+                return (
+                  <div
+                    key={item.crop.id}
+                    className={`p-3.5 rounded-xl border transition space-y-2 ${
+                      isApplied
+                        ? "bg-[#269B70]/10 border-[#269B70]"
+                        : "bg-[#F7F9FC] border-[#D8E1EB] hover:border-[#2878C7]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-display font-bold text-sm text-[#172B43]">
+                        #{idx + 1} {item.crop.name}
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[#269B70]/15 text-[#1D7D59] text-[11px] font-bold">
+                        {item.scorePct}% Match
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-[#536579] leading-relaxed">{item.reason}</p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-semibold ${
+                          item.crop.waterTier === "Low"
+                            ? "bg-[#269B70]/15 text-[#1D7D59]"
+                            : item.crop.waterTier === "Medium"
+                            ? "bg-[#2878C7]/15 text-[#0868C5]"
+                            : "bg-[#E5AD43]/20 text-[#9E6E12]"
+                        }`}
+                      >
+                        Water: {item.crop.waterTier} • {(item.seasonalLiters / 1_000_000).toFixed(2)} ML/season
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCropId(item.crop.id)}
+                        className={`px-2.5 py-1 rounded-lg font-semibold transition ${
+                          isApplied
+                            ? "bg-[#269B70] text-white"
+                            : "bg-white border border-[#D8E1EB] text-[#172B43] hover:border-[#2878C7]"
+                        }`}
+                      >
+                        {isApplied ? "Applied to Schedule" : "Apply to Schedule"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 4. Multilingual Plain-Language Farmer Briefing + Voice */}
       <div className="glass-panel p-5 space-y-3">

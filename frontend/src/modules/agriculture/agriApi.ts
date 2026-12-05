@@ -1,3 +1,5 @@
+export type CropSeason = "Rabi" | "Kharif" | "Zaid";
+
 export interface CropProfile {
   id: string;
   name: string;
@@ -5,15 +7,26 @@ export interface CropProfile {
   baseYieldTonnesPerAcre: number;
   priceInrPerTonne: number;
   optimalMoisturePct: [number, number];
+  optimalTempC: [number, number];
+  seasons: CropSeason[];
+  waterTier: "Low" | "Medium" | "High";
+  seasonalWaterMm: number;
+  minSolarMj: number;
 }
 
 export const CROP_PROFILES: CropProfile[] = [
-  { id: "grapes", name: "Grapes", kc: 0.85, baseYieldTonnesPerAcre: 9.5, priceInrPerTonne: 48000, optimalMoisturePct: [24, 38] },
-  { id: "onion", name: "Onion", kc: 1.05, baseYieldTonnesPerAcre: 11.0, priceInrPerTonne: 22000, optimalMoisturePct: [26, 40] },
-  { id: "cotton", name: "Cotton", kc: 1.15, baseYieldTonnesPerAcre: 1.2, priceInrPerTonne: 68000, optimalMoisturePct: [22, 36] },
-  { id: "sugarcane", name: "Sugarcane", kc: 1.25, baseYieldTonnesPerAcre: 42.0, priceInrPerTonne: 3150, optimalMoisturePct: [28, 45] },
-  { id: "wheat", name: "Wheat", kc: 1.15, baseYieldTonnesPerAcre: 2.1, priceInrPerTonne: 23500, optimalMoisturePct: [22, 36] },
-  { id: "soybean", name: "Soybean", kc: 1.1, baseYieldTonnesPerAcre: 1.1, priceInrPerTonne: 46000, optimalMoisturePct: [24, 38] },
+  { id: "grapes", name: "Grapes", kc: 0.85, baseYieldTonnesPerAcre: 9.5, priceInrPerTonne: 48000, optimalMoisturePct: [20, 38], optimalTempC: [18, 34], seasons: ["Rabi", "Zaid"], waterTier: "Medium", seasonalWaterMm: 550, minSolarMj: 15 },
+  { id: "onion", name: "Onion", kc: 1.05, baseYieldTonnesPerAcre: 11.0, priceInrPerTonne: 22000, optimalMoisturePct: [24, 40], optimalTempC: [15, 30], seasons: ["Rabi", "Kharif"], waterTier: "Medium", seasonalWaterMm: 450, minSolarMj: 14 },
+  { id: "cotton", name: "Cotton", kc: 1.15, baseYieldTonnesPerAcre: 1.2, priceInrPerTonne: 68000, optimalMoisturePct: [18, 35], optimalTempC: [22, 36], seasons: ["Kharif"], waterTier: "Medium", seasonalWaterMm: 650, minSolarMj: 16 },
+  { id: "sugarcane", name: "Sugarcane", kc: 1.25, baseYieldTonnesPerAcre: 42.0, priceInrPerTonne: 3150, optimalMoisturePct: [28, 48], optimalTempC: [22, 38], seasons: ["Kharif", "Rabi", "Zaid"], waterTier: "High", seasonalWaterMm: 1400, minSolarMj: 16 },
+  { id: "wheat", name: "Wheat", kc: 1.15, baseYieldTonnesPerAcre: 2.1, priceInrPerTonne: 23500, optimalMoisturePct: [18, 36], optimalTempC: [12, 26], seasons: ["Rabi"], waterTier: "Medium", seasonalWaterMm: 420, minSolarMj: 12 },
+  { id: "soybean", name: "Soybean", kc: 1.1, baseYieldTonnesPerAcre: 1.1, priceInrPerTonne: 46000, optimalMoisturePct: [22, 38], optimalTempC: [20, 32], seasons: ["Kharif"], waterTier: "Medium", seasonalWaterMm: 480, minSolarMj: 14 },
+  { id: "rice", name: "Rice / Paddy", kc: 1.2, baseYieldTonnesPerAcre: 2.6, priceInrPerTonne: 23000, optimalMoisturePct: [35, 65], optimalTempC: [22, 35], seasons: ["Kharif", "Zaid"], waterTier: "High", seasonalWaterMm: 1200, minSolarMj: 14 },
+  { id: "maize", name: "Maize", kc: 1.15, baseYieldTonnesPerAcre: 2.4, priceInrPerTonne: 22250, optimalMoisturePct: [20, 38], optimalTempC: [18, 32], seasons: ["Kharif", "Rabi"], waterTier: "Medium", seasonalWaterMm: 500, minSolarMj: 14 },
+  { id: "groundnut", name: "Groundnut", kc: 1.05, baseYieldTonnesPerAcre: 1.1, priceInrPerTonne: 64000, optimalMoisturePct: [16, 32], optimalTempC: [22, 34], seasons: ["Kharif", "Zaid"], waterTier: "Low", seasonalWaterMm: 400, minSolarMj: 16 },
+  { id: "chickpea", name: "Chickpea / Gram", kc: 0.95, baseYieldTonnesPerAcre: 0.9, priceInrPerTonne: 56500, optimalMoisturePct: [14, 28], optimalTempC: [14, 28], seasons: ["Rabi"], waterTier: "Low", seasonalWaterMm: 300, minSolarMj: 13 },
+  { id: "pomegranate", name: "Pomegranate", kc: 0.8, baseYieldTonnesPerAcre: 7.5, priceInrPerTonne: 72000, optimalMoisturePct: [15, 32], optimalTempC: [20, 36], seasons: ["Rabi", "Kharif", "Zaid"], waterTier: "Low", seasonalWaterMm: 520, minSolarMj: 16 },
+  { id: "sorghum", name: "Sorghum / Jowar", kc: 1.0, baseYieldTonnesPerAcre: 1.2, priceInrPerTonne: 33700, optimalMoisturePct: [14, 30], optimalTempC: [20, 36], seasons: ["Rabi", "Kharif"], waterTier: "Low", seasonalWaterMm: 350, minSolarMj: 15 },
 ];
 
 export interface PresetLocation {
@@ -176,6 +189,7 @@ export interface OpenMeteoDayRow {
 }
 
 export interface OpenMeteoLiveResult {
+  elevationM: number | null;
   currentSoilMoisturePct: number; // soil_moisture_9_to_27cm * 100
   surfaceMoisturePct: number; // soil_moisture_0_to_1cm * 100
   soilTemp6cmC: number;
@@ -238,6 +252,7 @@ export async function fetchOpenMeteoLive(lat: number, lon: number): Promise<Open
   if (dailyRaw.length === 0) throw new Error("Open-Meteo returned empty forecast");
 
   return {
+    elevationM: typeof data?.elevation === "number" ? Number(data.elevation.toFixed(0)) : null,
     currentSoilMoisturePct: sm927,
     surfaceMoisturePct: sm01,
     soilTemp6cmC: st6,
@@ -330,6 +345,7 @@ export interface NasaPowerResult {
   series: NasaPowerPoint[];
   totalRainfall30dMm: number;
   meanTemp30dC: number | null;
+  meanSolarMj: number | null;
   maxTemp30dC: number | null;
   heatwaveDays: number;
   heavyRainDays: number;
@@ -399,9 +415,13 @@ export async function fetchNasaPowerAgri(lat: number, lon: number): Promise<Nasa
 
   const validTemps = series.map((s) => s.tempC).filter((v): v is number => v !== null);
   const validPrecips = series.map((s) => s.precipMm).filter((v): v is number => v !== null);
+  const validSolar = series.map((s) => s.solarMj).filter((v): v is number => v !== null);
   const totalRainfall30dMm = Number(validPrecips.reduce((a, b) => a + b, 0).toFixed(1));
   const meanTemp30dC = validTemps.length
     ? Number((validTemps.reduce((a, b) => a + b, 0) / validTemps.length).toFixed(1))
+    : null;
+  const meanSolarMj = validSolar.length
+    ? Number((validSolar.reduce((a, b) => a + b, 0) / validSolar.length).toFixed(1))
     : null;
   const maxTemp30dC = validTemps.length ? Math.max(...validTemps) : null;
   const heatwaveDays = validTemps.filter((t) => t > 35).length;
@@ -412,6 +432,7 @@ export async function fetchNasaPowerAgri(lat: number, lon: number): Promise<Nasa
     series,
     totalRainfall30dMm,
     meanTemp30dC,
+    meanSolarMj,
     maxTemp30dC,
     heatwaveDays,
     heavyRainDays,
@@ -443,27 +464,55 @@ export async function searchLocationNominatim(query: string): Promise<NominatimP
   }));
 }
 
+export async function reverseGeocodeNominatim(lat: number, lon: number): Promise<string> {
+  const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&format=jsonv2`;
+  const resp = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+  if (!resp.ok) throw new Error(`Nominatim reverse HTTP ${resp.status}`);
+  const data = await resp.json();
+  const addr = data?.address || {};
+  const locality = addr.village || addr.town || addr.city || addr.suburb || addr.hamlet || addr.municipality;
+  const district = addr.state_district || addr.county;
+  const state = addr.state;
+  const parts = [locality, district, state].filter((p): p is string => Boolean(p && String(p).trim()));
+  if (parts.length > 0) return parts.join(", ");
+  return String(data?.display_name || `${lat.toFixed(4)}°, ${lon.toFixed(4)}°`).split(",").slice(0, 3).join(",").trim();
+}
+
+function haversineKm(a: [number, number], b: [number, number]): number {
+  const R = 6371;
+  const rad = Math.PI / 180;
+  const dLat = (b[1] - a[1]) * rad;
+  const dLon = (b[0] - a[0]) * rad;
+  const lat1 = a[1] * rad;
+  const lat2 = b[1] * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
 export function computeGeodesicArea(ringLonLat: Array<[number, number]>): {
   sqMeters: number;
   hectares: number;
   acres: number;
+  perimeterKm: number;
   centroid: [number, number];
 } {
   if (ringLonLat.length < 3) {
-    return { sqMeters: 0, hectares: 0, acres: 0, centroid: ringLonLat[0] || [0, 0] };
+    return { sqMeters: 0, hectares: 0, acres: 0, perimeterKm: 0, centroid: ringLonLat[0] || [0, 0] };
   }
   const R = 6378137;
   const rad = Math.PI / 180;
   let area = 0;
+  let perimeterKm = 0;
   let sumLon = 0;
   let sumLat = 0;
 
   for (let i = 0; i < ringLonLat.length; i++) {
-    const [lon1, lat1] = ringLonLat[i];
-    const [lon2, lat2] = ringLonLat[(i + 1) % ringLonLat.length];
-    area += (lon2 * rad - lon1 * rad) * (2 + Math.sin(lat1 * rad) + Math.sin(lat2 * rad));
-    sumLon += lon1;
-    sumLat += lat1;
+    const p1 = ringLonLat[i];
+    const p2 = ringLonLat[(i + 1) % ringLonLat.length];
+    area += (p2[0] * rad - p1[0] * rad) * (2 + Math.sin(p1[1] * rad) + Math.sin(p2[1] * rad));
+    perimeterKm += haversineKm(p1, p2);
+    sumLon += p1[0];
+    sumLat += p1[1];
   }
 
   const sqMeters = Math.abs((area * R * R) / 2);
@@ -471,8 +520,75 @@ export function computeGeodesicArea(ringLonLat: Array<[number, number]>): {
     sqMeters,
     hectares: Number((sqMeters / 10000).toFixed(2)),
     acres: Number((sqMeters / 4046.8564224).toFixed(2)),
+    perimeterKm: Number(perimeterKm.toFixed(2)),
     centroid: [sumLon / ringLonLat.length, sumLat / ringLonLat.length],
   };
+}
+
+export interface CropSuitabilityItem {
+  crop: CropProfile;
+  scorePct: number;
+  season: CropSeason;
+  reason: string;
+  seasonalLiters: number;
+}
+
+export function getCurrentIndianSeason(): CropSeason {
+  const m = new Date().getUTCMonth() + 1;
+  if (m >= 6 && m <= 9) return "Kharif";
+  if (m === 4 || m === 5) return "Zaid";
+  return "Rabi";
+}
+
+export function evaluateCropSuitability(
+  meteo: OpenMeteoLiveResult | null,
+  power: NasaPowerResult | null,
+  acres: number
+): CropSuitabilityItem[] {
+  const season = getCurrentIndianSeason();
+  const forecastTemps = meteo?.dailyRaw.map((d) => (d.tempMaxC + d.tempMinC) / 2) || [];
+  const forecastMeanTemp = forecastTemps.length
+    ? forecastTemps.reduce((a, b) => a + b, 0) / forecastTemps.length
+    : null;
+  const liveTemp =
+    power?.meanTemp30dC !== null && power?.meanTemp30dC !== undefined && forecastMeanTemp !== null
+      ? Number(((power.meanTemp30dC + forecastMeanTemp) / 2).toFixed(1))
+      : power?.meanTemp30dC ?? (forecastMeanTemp !== null ? Number(forecastMeanTemp.toFixed(1)) : 26);
+
+  const liveMoisture = meteo?.currentSoilMoisturePct ?? 25;
+  const liveRain30 = power?.totalRainfall30dMm ?? 15;
+  const liveSolar = power?.meanSolarMj ?? 16;
+
+  return CROP_PROFILES.map((crop) => {
+    // 1. Temp score (0-35)
+    const [tMin, tMax] = crop.optimalTempC;
+    let tempScore = 35;
+    if (liveTemp < tMin) tempScore = Math.max(5, 35 - (tMin - liveTemp) * 3.2);
+    else if (liveTemp > tMax) tempScore = Math.max(5, 35 - (liveTemp - tMax) * 3.2);
+
+    // 2. Moisture & 30d rainfall score (0-30)
+    const [mMin, mMax] = crop.optimalMoisturePct;
+    let moistScore = 30;
+    if (liveMoisture < mMin) moistScore = Math.max(6, 30 - (mMin - liveMoisture) * 1.4);
+    else if (liveMoisture > mMax) moistScore = Math.max(8, 30 - (liveMoisture - mMax) * 1.2);
+    if (crop.waterTier === "High" && liveRain30 < 25 && liveMoisture < 32) {
+      moistScore = Math.max(5, moistScore - 10);
+    }
+
+    // 3. Season score (0-25)
+    const seasonMatch = crop.seasons.includes(season);
+    const seasonScore = seasonMatch ? 25 : 8;
+
+    // 4. Solar irradiance score (0-10)
+    const solarScore = liveSolar >= crop.minSolarMj ? 10 : Math.max(3, 10 - (crop.minSolarMj - liveSolar) * 1.5);
+
+    const scorePct = Math.min(99, Math.max(25, Math.round(tempScore + moistScore + seasonScore + solarScore)));
+    const seasonalLiters = Math.round(crop.seasonalWaterMm * 4046.8564224 * acres);
+
+    const reason = `Matches ${liveTemp}°C temp, ${liveMoisture}% soil moisture${seasonMatch ? ` & ${season} season` : ` (off-season ${season})`}`;
+
+    return { crop, scorePct, season, reason, seasonalLiters };
+  }).sort((a, b) => b.scorePct - a.scorePct);
 }
 
 // --- Live Drought & Pest/Fungal Risk ---
