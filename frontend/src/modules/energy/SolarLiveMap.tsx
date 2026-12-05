@@ -54,7 +54,7 @@ export function SolarLiveMap({
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 17,
+            maxzoom: 18,
             attribution: "Esri World Imagery",
           },
           osmLabels: {
@@ -63,7 +63,7 @@ export function SolarLiveMap({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 17,
+            maxzoom: 18,
           },
         },
         layers: [
@@ -73,7 +73,7 @@ export function SolarLiveMap({
       },
       center,
       zoom,
-      maxZoom: 18,
+      maxZoom: 20,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");

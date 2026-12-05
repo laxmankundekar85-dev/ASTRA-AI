@@ -198,7 +198,7 @@ export function EnergyPage() {
     setClosedPolygon(null);
     setDrawnPark(null);
     setVertices([]);
-    setCoords({ lat: p.lat, lon: p.lon, zoom: 9 });
+    setCoords({ lat: p.lat, lon: p.lon, zoom: p.id === "mumbai_rt" ? 15 : 13 });
   };
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -496,7 +496,7 @@ export function EnergyPage() {
                     setClosedPolygon(null);
                     setDrawnPark(null);
                     setVertices([]);
-                    setCoords({ lat: r.lat, lon: r.lon, zoom: 11 });
+                    setCoords({ lat: r.lat, lon: r.lon, zoom: 16 });
                   }}
                   className="w-full px-3 py-2 text-left text-xs hover:bg-[#F7F9FC] flex items-start gap-2"
                 >
