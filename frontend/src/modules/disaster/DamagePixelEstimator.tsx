@@ -9,15 +9,51 @@ export interface PixelBreakdown {
   severity: "CRITICAL" | "HIGH" | "MODERATE" | "LOW";
 }
 
-interface ValidationResult {
+interface VisionVerdict {
   isAerial: boolean;
-  detectedType: string;
-  reason: string;
+  detected: string;
+}
+
+const AERIAL_ALLOWLIST = [
+  "valley",
+  "volcano",
+  "seashore",
+  "coast",
+  "promontory",
+  "lakeside",
+  "sandbar",
+  "cliff",
+  "alp",
+  "dam",
+  "viaduct",
+  "breakwater",
+  "coral reef",
+  "geyser",
+  "pier",
+  "suspension bridge",
+  "mountain",
+  "glacier",
+  "iceberg",
+  "rapids",
+  "maze",
+];
+
+let cachedModelPromise: Promise<any> | null = null;
+
+async function getMobileNetModel() {
+  if (!cachedModelPromise) {
+    cachedModelPromise = (async () => {
+      await import("@tensorflow/tfjs");
+      const mobilenet = await import("@tensorflow-models/mobilenet");
+      return mobilenet.load({ version: 2, alpha: 1.0 });
+    })();
+  }
+  return cachedModelPromise;
 }
 
 async function tryGeminiAerialValidation(
   compressedDataUrl: string
-): Promise<ValidationResult | null> {
+): Promise<VisionVerdict | null> {
   const apiKey = (import.meta.env.VITE_GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
 
@@ -29,13 +65,13 @@ async function tryGeminiAerialValidation(
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(9000),
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify({
           contents: [
             {
               parts: [
                 {
-                  text: 'Is this a real top-down satellite, aerial, or drone image of land, water, buildings, or a disaster zone? Reply JSON: { "isAerial": boolean, "detectedType": string, "reason": string }',
+                  text: 'Is this a top-down satellite, drone, or aerial photograph of outdoor terrain, buildings, water, or a disaster zone? Reply ONLY JSON: {"isAerial": boolean, "detected": string}',
                 },
                 { inline_data: { mime_type: "image/jpeg", data: base64 } },
               ],
@@ -53,8 +89,7 @@ async function tryGeminiAerialValidation(
     if (typeof parsed?.isAerial === "boolean") {
       return {
         isAerial: parsed.isAerial,
-        detectedType: String(parsed.detectedType || "Non-aerial image"),
-        reason: String(parsed.reason || "Classified by Vision AI."),
+        detected: String(parsed.detected || "Non-aerial image"),
       };
     }
   } catch {
@@ -63,139 +98,26 @@ async function tryGeminiAerialValidation(
   return null;
 }
 
-function runClientSideAerialValidator(
-  d: Uint8ClampedArray,
-  w: number,
-  h: number
-): ValidationResult {
-  const total = w * h;
-  let paperPixels = 0;
-  let sharpTextEdges = 0;
-  let centralPixels = 0;
-  let centralSkinPixels = 0;
-
-  // Coarse 16-step RGB histogram to find dominant color
-  const bins = new Map<string, { count: number; r: number; g: number; b: number }>();
-
-  const xMin = Math.floor(w * 0.25);
-  const xMax = Math.floor(w * 0.75);
-  const yMin = Math.floor(h * 0.25);
-  const yMax = Math.floor(h * 0.75);
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const r = d[i];
-      const g = d[i + 1];
-      const b = d[i + 2];
-      const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      const sat = max === 0 ? 0 : (max - min) / max;
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-
-      if (sat < 0.22 && lum > 175) {
-        paperPixels++;
-      }
-
-      const key = `${r >> 4},${g >> 4},${b >> 4}`;
-      const existing = bins.get(key);
-      if (existing) {
-        existing.count++;
-      } else {
-        bins.set(key, { count: 1, r, g, b });
-      }
-
-      // Horizontal & vertical sharp grayscale contrast transitions
-      if (x > 0 && y > 0) {
-        const iLeft = (y * w + (x - 1)) * 4;
-        const iUp = ((y - 1) * w + x) * 4;
-        const lumLeft = 0.299 * d[iLeft] + 0.587 * d[iLeft + 1] + 0.114 * d[iLeft + 2];
-        const lumUp = 0.299 * d[iUp] + 0.587 * d[iUp + 1] + 0.114 * d[iUp + 2];
-        if (Math.abs(lum - lumLeft) > 68 || Math.abs(lum - lumUp) > 68) {
-          sharpTextEdges++;
-        }
-      }
-
-      // Central portrait skin-tone check
-      if (x >= xMin && x <= xMax && y >= yMin && y <= yMax) {
-        centralPixels++;
-        if (
-          r > 95 &&
-          g > 40 &&
-          b > 20 &&
-          max - min > 15 &&
-          Math.abs(r - g) > 15 &&
-          r > g &&
-          r > b
-        ) {
-          centralSkinPixels++;
-        }
-      }
+async function runMobileNetGatekeeper(img: HTMLImageElement): Promise<VisionVerdict> {
+  try {
+    const model = await getMobileNetModel();
+    const predictions: Array<{ className: string; probability: number }> = await model.classify(img, 3);
+    if (!predictions || predictions.length === 0) {
+      return { isAerial: false, detected: "unrecognized object" };
     }
-  }
-
-  // Find dominant color and count pixels within ±20 RGB band of it
-  let dom = { count: 0, r: 255, g: 255, b: 255 };
-  bins.forEach((v) => {
-    if (v.count > dom.count) dom = v;
-  });
-
-  let narrowBandCount = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    if (
-      Math.abs(d[i] - dom.r) <= 20 &&
-      Math.abs(d[i + 1] - dom.g) <= 20 &&
-      Math.abs(d[i + 2] - dom.b) <= 20
-    ) {
-      narrowBandCount++;
-    }
-  }
-
-  const paperPct = (paperPixels / total) * 100;
-  const bandPct = (narrowBandCount / total) * 100;
-  const edgePct = (sharpTextEdges / total) * 100;
-  const centralSkinPct = centralPixels > 0 ? (centralSkinPixels / centralPixels) * 100 : 0;
-  const domLum = 0.299 * dom.r + 0.587 * dom.g + 0.114 * dom.b;
-  const domMax = Math.max(dom.r, dom.g, dom.b);
-  const domSat = domMax === 0 ? 0 : (domMax - Math.min(dom.r, dom.g, dom.b)) / domMax;
-
-  if (paperPct >= 38 && edgePct >= 2.2) {
+    const topPrediction = predictions[0].className;
+    const matched = predictions.some((p) => {
+      const lower = p.className.toLowerCase();
+      return AERIAL_ALLOWLIST.some((kw) => lower.includes(kw));
+    });
     return {
-      isAerial: false,
-      detectedType: "Document / Marksheet / Text Table",
-      reason: `Detected a scanned document or printed table (${paperPct.toFixed(0)}% bright paper background with sharp text edges) rather than satellite or drone terrain.`,
+      isAerial: matched,
+      detected: topPrediction,
     };
+  } catch {
+    // Fail-closed: if classifier cannot confirm outdoor/aerial imagery, reject
+    return { isAerial: false, detected: "unverified image (Vision AI unavailable)" };
   }
-
-  if (paperPct >= 45) {
-    return {
-      isAerial: false,
-      detectedType: "Document / White-Background Screenshot",
-      reason: `Detected ${paperPct.toFixed(0)}% uniform low-saturation bright background typical of documents or UI screenshots.`,
-    };
-  }
-
-  if (bandPct > 55 && (domLum > 165 || (domSat < 0.18 && bandPct > 65))) {
-    return {
-      isAerial: false,
-      detectedType: "Uniform Background / Screenshot",
-      reason: `${bandPct.toFixed(0)}% of pixels cluster within a narrow ±20 RGB band around a flat neutral color.`,
-    };
-  }
-
-  if (centralSkinPct >= 28 && edgePct < 10) {
-    return {
-      isAerial: false,
-      detectedType: "Human Portrait / Selfie",
-      reason: `Central frame contains ${centralSkinPct.toFixed(0)}% human skin-tone pixels with smooth non-terrain texture.`,
-    };
-  }
-
-  return {
-    isAerial: true,
-    detectedType: "Aerial / Satellite Terrain",
-    reason: "Terrain spectral & texture checks passed.",
-  };
 }
 
 export function DamagePixelEstimator({
@@ -208,7 +130,7 @@ export function DamagePixelEstimator({
   const [showMask, setShowMask] = useState(true);
   const [stats, setStats] = useState<PixelBreakdown | null>(null);
   const [validating, setValidating] = useState(false);
-  const [validationError, setValidationError] = useState<ValidationResult | null>(null);
+  const [rejectedLabel, setRejectedLabel] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -219,7 +141,7 @@ export function DamagePixelEstimator({
       setImageUrl(dataUrl);
       setStats(null);
       setMaskUrl(null);
-      setValidationError(null);
+      setRejectedLabel(null);
       setValidating(true);
       onAnalysisComplete?.(null);
 
@@ -233,29 +155,30 @@ export function DamagePixelEstimator({
         const ctx = canvas.getContext("2d");
         if (!ctx) {
           setValidating(false);
+          setRejectedLabel("canvas initialization error");
           return;
         }
 
         ctx.drawImage(img, 0, 0, w, h);
-        const frame = ctx.getImageData(0, 0, w, h);
-        const d = frame.data;
 
-        // 1. Primary Check (if Gemini API key is configured) -> else Client-Side Fallback Validator
+        // 1. Real AI Vision Gatekeeper (Gemini Vision if key set -> else lazy-loaded TensorFlow MobileNet)
         const compressedJpeg = canvas.toDataURL("image/jpeg", 0.75);
-        const aiCheck = await tryGeminiAerialValidation(compressedJpeg);
-        const verdict = aiCheck ?? runClientSideAerialValidator(d, w, h);
+        const geminiVerdict = await tryGeminiAerialValidation(compressedJpeg);
+        const verdict = geminiVerdict ?? (await runMobileNetGatekeeper(img));
 
         setValidating(false);
 
         if (!verdict.isAerial) {
-          setValidationError(verdict);
+          setRejectedLabel(verdict.detected);
           setStats(null);
           setMaskUrl(null);
           onAnalysisComplete?.(null);
           return;
         }
 
-        // 2. Valid aerial imagery -> run pixel damage classifier & heat-mask overlay
+        // 2. Confirmed aerial/terrain imagery -> run pixel damage classifier & heat-mask overlay
+        const frame = ctx.getImageData(0, 0, w, h);
+        const d = frame.data;
         const maskFrame = ctx.createImageData(w, h);
         const md = maskFrame.data;
 
@@ -333,12 +256,12 @@ export function DamagePixelEstimator({
             Client-Side Drone / Satellite Damage Pixel Estimator
           </h2>
           <p className="text-[11px] text-[#536579]">
-            Validates aerial/satellite imagery first, then runs HTML5 &lt;canvas&gt; RGB pixel classification &amp; heat-masking
+            Fail-closed AI Vision Gatekeeper (TensorFlow MobileNet / Gemini Vision) + HTML5 &lt;canvas&gt; damage pixel classifier
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {maskUrl && !validationError && (
+          {maskUrl && !rejectedLabel && (
             <button
               type="button"
               onClick={() => setShowMask((m) => !m)}
@@ -368,30 +291,29 @@ export function DamagePixelEstimator({
       <canvas ref={canvasRef} className="hidden" />
 
       {imageUrl && validating ? (
-        <div className="p-6 rounded-xl border border-[#D8E1EB] bg-[#F7F9FC] flex items-center justify-center gap-2 text-xs text-[#536579]">
+        <div className="p-6 rounded-xl border border-[#D8E1EB] bg-[#F7F9FC] flex items-center justify-center gap-2.5 text-xs font-medium text-[#172B43]">
           <RefreshCw className="w-4 h-4 animate-spin text-[#2878C7]" />
-          Validating whether uploaded image is aerial or satellite terrain...
+          Verifying aerial imagery with Vision AI...
         </div>
-      ) : imageUrl && validationError ? (
+      ) : imageUrl && rejectedLabel ? (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div className="md:col-span-5 relative rounded-xl overflow-hidden border border-[#D95C63]/40 bg-[#061321] h-[220px]">
-            <img src={imageUrl} alt="Rejected non-aerial upload" className="w-full h-full object-contain bg-[#0F172A]" />
+          <div className="md:col-span-5 relative rounded-xl overflow-hidden border border-[#D95C63]/40 bg-[#0F172A] h-[220px]">
+            <img src={imageUrl} alt="Rejected non-aerial upload" className="w-full h-full object-contain" />
           </div>
           <div className="md:col-span-7 p-4 rounded-xl bg-[#D95C63]/10 border border-[#D95C63]/40 space-y-2.5">
             <div className="flex items-center gap-2 text-sm font-display font-bold text-[#B4383F]">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              Invalid Image — Not Aerial or Satellite Imagery
+              Upload Rejected — Non-Aerial Image Detected
             </div>
-            <div className="text-xs font-semibold text-[#172B43]">
-              Detected: {validationError.detectedType}
-            </div>
-            <p className="text-xs text-[#536579] leading-relaxed">{validationError.reason}</p>
+            <p className="text-xs text-[#172B43] leading-relaxed">
+              AI Vision detected: &ldquo;<strong>{rejectedLabel}</strong>&rdquo; (not satellite or drone terrain). Please upload a valid top-down aerial or satellite image.
+            </p>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="px-3.5 py-1.5 rounded-xl bg-[#D95C63] hover:bg-[#B4383F] text-white text-xs font-semibold"
             >
-              Try Another Aerial Image
+              Upload Valid Aerial Image
             </button>
           </div>
         </div>
@@ -433,7 +355,7 @@ export function DamagePixelEstimator({
         </div>
       ) : (
         <div className="p-6 rounded-xl border border-dashed border-[#D8E1EB] bg-[#F7F9FC] text-center text-xs text-[#536579]">
-          Upload any drone, aerial, or satellite JPG/PNG image to validate terrain and compute real pixel-level damage percentages.
+          Upload any drone, aerial, or satellite JPG/PNG image to verify with AI Vision and compute real pixel-level damage percentages.
         </div>
       )}
     </div>
