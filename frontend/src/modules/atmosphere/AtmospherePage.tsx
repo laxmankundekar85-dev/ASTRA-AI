@@ -1,524 +1,894 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Download,
+  Flame,
+  HeartPulse,
+  Layers,
+  MapPin,
+  Pentagon,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Sun,
+  Trash2,
+  Volume2,
+  VolumeX,
+  Wind,
+} from "lucide-react";
 import {
   Area,
-  AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
+  ComposedChart,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  ChevronDown,
-  ChevronUp,
-  Download,
-  HeartPulse,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  Sliders,
-  Wind,
-} from "lucide-react";
-import { astraApi } from "../../services/api";
-import { GeoIntelMap } from "../../maps/GeoIntelMap";
 import { ProvenanceBadge } from "../../components/ProvenanceBadge";
-import { ModelPredictionResponse } from "../../types/astra";
 import { generateAstraReport } from "../../utils/generateAstraReport";
+import {
+  ATMO_GIBS_LAYERS,
+  ATMO_PRESETS,
+  AtmoGibsLayerId,
+  buildMultilingualHealthAdvisory,
+  computeAirshedGeometry,
+  computeChemicalAttribution,
+  computePolicyReductionFactor,
+  DEFAULT_ATMO_GIBS_DATE,
+  fetchNasaPowerAtmoBaseline,
+  fetchOpenMeteoAirQuality,
+  fetchOpenMeteoWind,
+  findSafeExerciseWindow,
+  getAqiCategory,
+  HealthLang,
+  NasaPowerAtmoBaseline,
+  OpenMeteoAirQualityResult,
+  OpenMeteoWindResult,
+  PolicyId,
+  reverseGeocodeAtmo,
+  searchAtmoNominatim,
+} from "./atmosphereApi";
+import { AtmoLiveMap } from "./AtmoLiveMap";
 
-const CITIES = [
-  { name: "Mumbai", lat: 19.076, lon: 72.8777 },
-  { name: "Delhi", lat: 28.6139, lon: 77.209 },
-  { name: "Pune", lat: 18.5204, lon: 73.8567 },
-  { name: "Bengaluru", lat: 12.9716, lon: 77.5946 },
-  { name: "London", lat: 51.5072, lon: -0.1276 },
-  { name: "Los Angeles", lat: 34.0522, lon: -118.2437 },
-];
-
-type InterventionId = "none" | "odd_even" | "industrial_cap" | "dust_control";
-
-const INTERVENTIONS: Record<InterventionId, { label: string; reduction: number; note: string }> = {
-  none: { label: "Baseline (No Policy)", reduction: 0, note: "Current emission trajectory" },
-  odd_even: { label: "Odd-Even Traffic (-22%)", reduction: 0.22, note: "Peak-hour vehicular NOx & PM reduction" },
-  industrial_cap: { label: "Industrial Cap -30%", reduction: 0.3, note: "Stack scrubbing & thermal plant curtailment" },
-  dust_control: { label: "Construction Halt (-18%)", reduction: 0.18, note: "Anti-smog misting & C&D dust halt" },
+type FeedBox<T> = {
+  data: T | null;
+  loading: boolean;
+  error: string | null;
 };
 
-function getHealthGuidance(aqi: number) {
-  if (aqi > 200) {
-    return {
-      level: "SEVERE / VERY UNHEALTHY",
-      color: "text-[#D95C63]",
-      schoolBadge: "SCHOOL CLOSURE & CONSTRUCTION HALT RECOMMENDED",
-      general: "Avoid all outdoor exertion; keep windows sealed and run HEPA filtration.",
-      vulnerable: "Children, elderly, and cardiopulmonary patients must stay indoors; keep rescue inhalers accessible.",
-      workers: "Suspend non-essential outdoor construction; mandate N95/FFP2 respirators for essential crews.",
-    };
-  }
-  if (aqi > 150) {
-    return {
-      level: "UNHEALTHY",
-      color: "text-[#D95C63]",
-      schoolBadge: null,
-      general: "Limit prolonged outdoor physical activity; prefer indoor transit.",
-      vulnerable: "Children & elderly should avoid outdoor sports and morning/evening peaks.",
-      workers: "Rotate outdoor shifts every 90 minutes and provide N95 masks.",
-    };
-  }
-  if (aqi > 100) {
-    return {
-      level: "MODERATE / SENSITIVE",
-      color: "text-[#9E6E12]",
-      schoolBadge: null,
-      general: "Normal outdoor activity acceptable; watch for mild respiratory irritation.",
-      vulnerable: "Asthmatic children & elderly should reduce prolonged heavy exertion.",
-      workers: "Standard hydration & dust-mask protocol near roadways.",
-    };
-  }
-  return {
-    level: "GOOD / SATISFACTORY",
-    color: "text-[#1D7D59]",
-    schoolBadge: null,
-    general: "Air quality is satisfactory; normal outdoor activities are safe.",
-    vulnerable: "No restrictions required for sensitive groups.",
-    workers: "Normal outdoor operations permitted.",
-  };
+function UnavailableRetry({ label, onRetry }: { label: string; onRetry: () => void }) {
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2 mt-1">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#D95C63]/15 text-[#B4383F] text-[11px] font-semibold">
+        <AlertTriangle className="w-3 h-3" />
+        {label}
+      </span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-[#D8E1EB] hover:border-[#2878C7] text-[11px] font-semibold text-[#172B43]"
+      >
+        <RefreshCw className="w-3 h-3" />
+        Retry
+      </button>
+    </div>
+  );
 }
 
+const POLICIES: Array<{ id: PolicyId; label: string; desc: string }> = [
+  { id: "baseline", label: "Baseline", desc: "No active policy intervention" },
+  { id: "odd_even", label: "Odd-Even Traffic", desc: "Targets Traffic / NO2 & CO share (-38%)" },
+  { id: "industrial_cap", label: "Industrial Cap", desc: "Targets Industrial / SO2 share (-42%)" },
+  { id: "construction_halt", label: "Construction Halt", desc: "Targets Coarse Dust / PM10 share (-46%)" },
+];
+
 export function AtmospherePage() {
-  const [observations, setObservations] = useState<Array<Record<string, unknown>>>([]);
-  const [selectedCity, setSelectedCity] = useState(CITIES[0]);
-  const [cityQuery, setCityQuery] = useState("");
-  const [liveAq, setLiveAq] = useState<any>(null);
-  const [showSimulator, setShowSimulator] = useState(false);
-  const [intervention, setIntervention] = useState<InterventionId>("none");
-  const [form, setForm] = useState({
-    location_name: "Mumbai",
-    latitude: 19.076,
-    longitude: 72.8777,
-    no2_ug_m3: 46,
-    so2_ug_m3: 18,
-    hcho_ug_m3: 11,
-    aod_550: 0.56,
-    temperature_c: 29,
-    humidity_pct: 60,
-    wind_speed_ms: 3.4,
+  const [locationName, setLocationName] = useState(ATMO_PRESETS[0].name);
+  const [coords, setCoords] = useState<{ lat: number; lon: number; zoom: number }>({
+    lat: ATMO_PRESETS[0].lat,
+    lon: ATMO_PRESETS[0].lon,
+    zoom: 9,
   });
-  const [result, setResult] = useState<ModelPredictionResponse<any> | null>(null);
-  const [loading, setLoading] = useState(false);
 
-  const syncLiveCity = async (city = selectedCity) => {
-    setSelectedCity(city);
-    setLoading(true);
+  // Nominatim search
+  const [searchText, setSearchText] = useState("");
+  const [searchResults, setSearchResults] = useState<Array<{ display_name: string; lat: number; lon: number }>>([]);
+  const [searching, setSearching] = useState(false);
+
+  // NASA GIBS controls
+  const [gibsLayer, setGibsLayer] = useState<AtmoGibsLayerId>("aod");
+  const [gibsDate, setGibsDate] = useState(DEFAULT_ATMO_GIBS_DATE);
+  const [gibsOpacity, setGibsOpacity] = useState(0.6);
+
+  // Draw Air-Shed Boundary polygon
+  const [drawingMode, setDrawingMode] = useState(false);
+  const [vertices, setVertices] = useState<Array<[number, number]>>([]);
+  const [closedPolygon, setClosedPolygon] = useState<Array<[number, number]> | null>(null);
+  const [drawnAirshed, setDrawnAirshed] = useState<{ areaKm2: number; perimeterKm: number } | null>(null);
+
+  // Policy & Health Language
+  const [policy, setPolicy] = useState<PolicyId>("baseline");
+  const [healthLang, setHealthLang] = useState<HealthLang>("en");
+  const [speaking, setSpeaking] = useState(false);
+
+  // 3 Live API feeds
+  const [aqState, setAqState] = useState<FeedBox<OpenMeteoAirQualityResult>>({
+    data: null,
+    loading: true,
+    error: null,
+  });
+  const [windState, setWindState] = useState<FeedBox<OpenMeteoWindResult>>({
+    data: null,
+    loading: true,
+    error: null,
+  });
+  const [powerState, setPowerState] = useState<FeedBox<NasaPowerAtmoBaseline>>({
+    data: null,
+    loading: true,
+    error: null,
+  });
+
+  const loadAq = useCallback(async (lat: number, lon: number) => {
+    setAqState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const live: any = await astraApi.getLiveAtmosphere(city.lat, city.lon, city.name);
-      setLiveAq(live);
-      const updated = {
-        ...form,
-        location_name: city.name,
-        latitude: city.lat,
-        longitude: city.lon,
-        no2_ug_m3: Math.round(live.current.no2 || 34),
-        so2_ug_m3: Math.round(live.current.so2 || 12),
-        aod_550: Number(Math.min(1.8, Math.max(0.15, (live.current.pm2_5 || 40) / 95)).toFixed(2)),
-        temperature_c: Math.round(live.current.temperature_c || 28),
-        humidity_pct: Math.round(live.current.humidity_pct || 58),
-        wind_speed_ms: Number(live.current.wind_speed_ms || 3.5),
-      };
-      setForm(updated);
-      const pred = (await astraApi.predictAtmosphere(updated)) as ModelPredictionResponse<any>;
-      setResult(pred);
-    } catch {
-      await runPrediction();
-    } finally {
-      setLoading(false);
+      const data = await fetchOpenMeteoAirQuality(lat, lon);
+      setAqState({ data, loading: false, error: null });
+    } catch (err) {
+      setAqState({
+        data: null,
+        loading: false,
+        error: err instanceof Error ? err.message : "Open-Meteo AQ unavailable",
+      });
     }
-  };
-
-  const handleCitySearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = cityQuery.trim();
-    if (!q) return;
-    try {
-      const resp = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`);
-      const data = await resp.json();
-      if (data?.results?.[0]) {
-        const hit = data.results[0];
-        await syncLiveCity({ name: hit.name, lat: hit.latitude, lon: hit.longitude });
-        setCityQuery("");
-        return;
-      }
-    } catch {
-      // Fallback if offline
-    }
-    const localMatch = CITIES.find((c) => c.name.toLowerCase().includes(q.toLowerCase()));
-    if (localMatch) await syncLiveCity(localMatch);
-  };
-
-  useEffect(() => {
-    astraApi.getAtmosphereObservations().then((res: any) => setObservations(res.observations || []));
-    syncLiveCity(CITIES[0]);
   }, []);
 
-  const runPrediction = async () => {
-    setLoading(true);
+  const loadWind = useCallback(async (lat: number, lon: number) => {
+    setWindState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const res = (await astraApi.predictAtmosphere(form)) as ModelPredictionResponse<any>;
-      setResult(res);
+      const data = await fetchOpenMeteoWind(lat, lon);
+      setWindState({ data, loading: false, error: null });
+    } catch (err) {
+      setWindState({
+        data: null,
+        loading: false,
+        error: err instanceof Error ? err.message : "Open-Meteo Wind unavailable",
+      });
+    }
+  }, []);
+
+  const loadPower = useCallback(async (lat: number, lon: number) => {
+    setPowerState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const data = await fetchNasaPowerAtmoBaseline(lat, lon);
+      setPowerState({ data, loading: false, error: null });
+    } catch (err) {
+      setPowerState({
+        data: null,
+        loading: false,
+        error: err instanceof Error ? err.message : "NASA POWER unavailable",
+      });
+    }
+  }, []);
+
+  const syncAllTelemetry = useCallback(
+    (lat: number, lon: number) => {
+      void Promise.allSettled([loadAq(lat, lon), loadWind(lat, lon), loadPower(lat, lon)]);
+    },
+    [loadAq, loadWind, loadPower]
+  );
+
+  useEffect(() => {
+    syncAllTelemetry(coords.lat, coords.lon);
+  }, [coords.lat, coords.lon, syncAllTelemetry]);
+
+  useEffect(() => {
+    return () => {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  const selectPreset = (p: (typeof ATMO_PRESETS)[number]) => {
+    setLocationName(p.name);
+    setClosedPolygon(null);
+    setDrawnAirshed(null);
+    setVertices([]);
+    setCoords({ lat: p.lat, lon: p.lon, zoom: 9 });
+  };
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchText.trim()) return;
+    setSearching(true);
+    try {
+      const res = await searchAtmoNominatim(searchText);
+      setSearchResults(res);
     } finally {
-      setLoading(false);
+      setSearching(false);
     }
   };
 
-  const activeAqi = liveAq?.current?.us_aqi ?? result?.prediction?.estimated_aqi ?? 110;
-  const effectiveAqi = Math.round(activeAqi * (1 - INTERVENTIONS[intervention].reduction));
-  const guidance = getHealthGuidance(effectiveAqi);
+  const finishAirshed = async () => {
+    if (vertices.length < 3) return;
+    const geom = computeAirshedGeometry(vertices);
+    setClosedPolygon(vertices);
+    setDrawnAirshed({ areaKm2: geom.areaKm2, perimeterKm: geom.perimeterKm });
+    setDrawingMode(false);
+    const [cLon, cLat] = geom.centroid;
+    setLocationName(`Resolving air-shed (${cLat.toFixed(3)}°, ${cLon.toFixed(3)}°)...`);
+    setCoords({ lat: cLat, lon: cLon, zoom: 11 });
+    try {
+      const resolved = await reverseGeocodeAtmo(cLat, cLon);
+      setLocationName(resolved);
+    } catch {
+      setLocationName(`${cLat.toFixed(4)}°, ${cLon.toFixed(4)}°`);
+    }
+  };
 
-  const forecastCurve = (result?.prediction?.forecast_24h || []).map((pt: any) => {
-    const factor = 1 - INTERVENTIONS[intervention].reduction * Math.min(1, pt.hour_offset / 8);
-    return {
+  const clearAirshed = () => {
+    setDrawingMode(false);
+    setVertices([]);
+    setClosedPolygon(null);
+    setDrawnAirshed(null);
+  };
+
+  const attribution = useMemo(() => {
+    if (!aqState.data) return null;
+    return computeChemicalAttribution(aqState.data.current);
+  }, [aqState.data]);
+
+  const policyReduction = useMemo(() => {
+    if (!attribution) return 0;
+    return computePolicyReductionFactor(policy, attribution);
+  }, [policy, attribution]);
+
+  const effectiveAqi = useMemo(() => {
+    if (!aqState.data) return null;
+    return Math.round(aqState.data.current.usAqi * (1 - policyReduction));
+  }, [aqState.data, policyReduction]);
+
+  const chartSeries = useMemo(() => {
+    if (!aqState.data) return [];
+    return aqState.data.hourly.map((pt, idx) => ({
       ...pt,
-      policy_pm25: Number((pt.predicted_pm25 * factor).toFixed(2)),
-    };
-  });
+      policyPm25:
+        policy !== "baseline"
+          ? Number((pt.pm25 * (1 - policyReduction * Math.min(1, idx / 8))).toFixed(1))
+          : undefined,
+    }));
+  }, [aqState.data, policy, policyReduction]);
 
-  // Dynamic source attribution based on city pollutant profile
-  const no2Share = Math.min(48, Math.max(24, Math.round((form.no2_ug_m3 / (form.no2_ug_m3 + form.so2_ug_m3 + 25)) * 68)));
-  const indShare = Math.min(36, Math.max(16, Math.round((form.so2_ug_m3 / (form.no2_ug_m3 + form.so2_ug_m3 + 20)) * 55)));
-  const dustShare = Math.max(12, Math.round((100 - no2Share - indShare) * 0.6));
-  const bioShare = Math.max(6, 100 - no2Share - indShare - dustShare);
+  const exerciseWindow = useMemo(() => {
+    if (!aqState.data) return "Unavailable";
+    return findSafeExerciseWindow(aqState.data.hourly);
+  }, [aqState.data]);
 
-  const featData = result
-    ? Object.entries(result.feature_importance).map(([name, val]) => ({
-        feature: name.replace("_ug_m3", "").replace("_pct", "").replace("_ms", ""),
-        importance: Math.round(val * 100),
-      }))
-    : [];
+  const advisory = useMemo(() => {
+    if (!aqState.data || effectiveAqi === null) return null;
+    return buildMultilingualHealthAdvisory(
+      healthLang,
+      locationName,
+      effectiveAqi,
+      aqState.data.current.pm25,
+      exerciseWindow
+    );
+  }, [healthLang, locationName, effectiveAqi, aqState.data, exerciseWindow]);
+
+  useEffect(() => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }, [advisory]);
+
+  const toggleSpeak = () => {
+    if (!advisory || !("speechSynthesis" in window)) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(`${advisory.general} ${advisory.vulnerable} ${advisory.workers}`);
+    u.lang = healthLang === "mr" ? "mr-IN" : healthLang === "hi" ? "hi-IN" : "en-IN";
+    u.onend = () => setSpeaking(false);
+    u.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    window.speechSynthesis.speak(u);
+  };
+
+  const cur = aqState.data?.current;
+  const aqiCat = cur ? getAqiCategory(effectiveAqi ?? cur.usAqi) : null;
 
   return (
     <div className="space-y-6">
-      {/* Header & City Selector */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* Header & Top Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-display font-bold text-[#172B43] flex items-center gap-2">
             <Wind className="w-6 h-6 text-[#20A69A]" />
-            Atmosphere AI — Real-Time Health & Policy Intelligence
+            Atmosphere AI — Real-Time Health &amp; Policy Intelligence
           </h1>
           <p className="text-xs text-[#536579] mt-1">
-            Live Open-Meteo AQI sync + satellite dispersion modeling, vulnerable group advisories & policy simulation
+            100% Live Open-Meteo CAMS Air Quality • NASA GIBS Atmospheric Plumes • NASA POWER 30d Baseline
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleCitySearch} className="flex items-center gap-1.5">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#8291A3] absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                value={cityQuery}
-                onChange={(e) => setCityQuery(e.target.value)}
-                placeholder="Search any city..."
-                className="bg-white border border-[#D8E1EB] rounded-xl pl-8 pr-3 py-1.5 text-xs text-[#172B43] w-40 focus:outline-none focus:border-[#2878C7]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-xl bg-[#2878C7] text-white text-xs font-semibold hover:bg-[#0868C5]"
-            >
-              Go
-            </button>
-          </form>
+          <ProvenanceBadge mode="LIVE" />
           <button
-            onClick={() =>
+            type="button"
+            onClick={() => syncAllTelemetry(coords.lat, coords.lon)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#20A69A]"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[#20A69A] ${aqState.loading || windState.loading || powerState.loading ? "animate-spin" : ""}`} />
+            Sync Live Telemetry
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const activeProviders = [
+                aqState.data ? "Open-Meteo CAMS Air Quality" : null,
+                windState.data ? "Open-Meteo Wind & Boundary" : null,
+                powerState.data ? "NASA POWER Atmospheric (30d)" : null,
+                gibsLayer !== "none" ? "NASA GIBS Atmosphere WMTS" : null,
+              ].filter((x): x is string => Boolean(x));
+
               generateAstraReport({
                 moduleName: "Atmosphere AI",
-                reportTitle: `${selectedCity.name} Air Quality & Policy Briefing`,
-                statusLabel: guidance.level,
-                location: selectedCity.name,
-                coordinates: `${selectedCity.lat.toFixed(4)}°, ${selectedCity.lon.toFixed(4)}°`,
-                providers: [liveAq ? "Open-Meteo Air Quality" : "ASTRA Atmosphere ML"],
+                reportTitle: `${locationName} Air Quality & Dispersion`,
+                statusLabel: aqiCat ? aqiCat.label.toUpperCase() : "LIVE TELEMETRY",
+                location: locationName,
+                coordinates: `${coords.lat.toFixed(4)}°, ${coords.lon.toFixed(4)}°`,
+                polygonSummary: drawnAirshed
+                  ? `Air-Shed: ${drawnAirshed.areaKm2} km² • Perimeter ${drawnAirshed.perimeterKm} km`
+                  : "Point / City Air-Shed",
+                providers: activeProviders,
                 kpis: [
-                  { label: "Live US AQI", value: `${activeAqi}`, sub: guidance.level },
-                  { label: "Post-Policy AQI", value: `${effectiveAqi}`, sub: "Simulated intervention" },
                   {
-                    label: "PM2.5 / NO2",
-                    value: `${liveAq?.current?.pm2_5 ?? result?.prediction?.estimated_pm25 ?? "--"} / ${form.no2_ug_m3}`,
-                    sub: "ug/m3",
+                    label: "Live US AQI",
+                    value: cur ? `${cur.usAqi}` : "Unavailable",
+                    sub: policy !== "baseline" && effectiveAqi !== null ? `Post-Policy: ${effectiveAqi}` : aqiCat?.label || "",
                   },
                   {
-                    label: "Primary Source",
-                    value: `Vehicular ${no2Share}%`,
-                    sub: `Industrial ${indShare}% | Dust ${dustShare}%`,
+                    label: "PM2.5 / PM10",
+                    value: cur ? `${cur.pm25} / ${cur.pm10} µg/m³` : "Unavailable",
+                    sub: cur ? `${(cur.pm25 / 15).toFixed(1)}x WHO 24h limit` : "",
+                  },
+                  {
+                    label: "AOD & Dust",
+                    value: cur ? `AOD ${cur.aod} | ${cur.dust} µg/m³` : "Unavailable",
+                    sub: cur ? `CH4: ${cur.methane} ppb | UV: ${cur.uvIndex}` : "",
+                  },
+                  {
+                    label: "Dispersion Wind",
+                    value: windState.data ? `${windState.data.windSpeedKmh} km/h ${windState.data.windCompass}` : "Unavailable",
+                    sub: windState.data ? `${windState.data.tempC}°C | RH ${windState.data.humidityPct}%` : "",
                   },
                 ],
                 tables: [
                   {
-                    title: "24-Hour PM2.5 Dispersion & Policy Forecast",
-                    head: ["Hour Offset", "Baseline PM2.5 (ug/m3)", "Post-Intervention PM2.5 (ug/m3)"],
-                    body: forecastCurve.slice(0, 12).map((pt: any) => [
-                      `+${pt.hour_offset}h`,
-                      pt.predicted_pm25,
-                      pt.policy_pm25,
-                    ]),
+                    title: "Live 72-Hour CAMS Hourly Dispersion Forecast (Sampled 6h)",
+                    head: ["Time", "US AQI", "PM2.5 (µg/m³)", "PM10 (µg/m³)", "NO2 (µg/m³)", "O3 (µg/m³)"],
+                    body: chartSeries
+                      .filter((_, i) => i % 6 === 0)
+                      .slice(0, 12)
+                      .map((r) => [r.label, r.usAqi, r.pm25, r.pm10, r.no2, r.o3]),
                   },
                 ],
-                recommendations: [guidance.general, guidance.vulnerable, guidance.workers],
-                advisoryTitle: "Health & Vulnerable Group Advisory",
-                advisoryText: `${selectedCity.name} live US AQI is ${activeAqi} (adjusted to ${effectiveAqi} under active policy). ${guidance.general}`,
-                filenamePrefix: `astra-atmosphere-${selectedCity.name}`,
-              })
-            }
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
+                recommendations: advisory
+                  ? [advisory.general, advisory.vulnerable, advisory.workers]
+                  : ["Sync live Open-Meteo CAMS feed for health advisories."],
+                advisoryTitle: "Plain-Language Health Advisory",
+                advisoryText: advisory ? `${advisory.general}\n${advisory.vulnerable}` : "",
+                filenamePrefix: `astra-atmosphere-${locationName}`,
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#10243A] hover:bg-[#17314D] text-white text-xs font-semibold"
           >
-            <Download className="w-3.5 h-3.5 text-[#2878C7]" />
+            <Download className="w-3.5 h-3.5 text-[#20A69A]" />
             Export Briefing PDF
           </button>
         </div>
       </div>
 
-      {/* City Chips */}
-      <div className="flex flex-wrap items-center gap-2">
-        {CITIES.map((c) => (
+      {/* Location Search & Quick Presets */}
+      <div className="glass-panel p-4 flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+        <form onSubmit={handleSearch} className="relative flex gap-2 flex-1 max-w-md">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-[#8291A3] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Search any city or air-shed (Nominatim)..."
+              className="w-full bg-[#F7F9FC] border border-[#D8E1EB] rounded-xl pl-9 pr-3 py-2 text-xs text-[#172B43] focus:outline-none focus:border-[#20A69A]"
+            />
+          </div>
           <button
-            key={c.name}
-            onClick={() => syncLiveCity(c)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
-              selectedCity.name === c.name
-                ? "bg-[#2878C7] text-white border-[#0868C5] shadow-xs"
-                : "bg-white text-[#172B43] border-[#D8E1EB] hover:border-[#2878C7]"
-            }`}
+            type="submit"
+            disabled={searching}
+            className="px-3.5 py-2 rounded-xl bg-[#20A69A] hover:bg-[#17877D] text-white text-xs font-semibold"
           >
-            {c.name}
+            {searching ? "..." : "Locate"}
           </button>
-        ))}
-        <button
-          onClick={() => syncLiveCity(selectedCity)}
-          className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#D8E1EB] text-xs font-semibold text-[#172B43] hover:border-[#2878C7]"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 text-[#20A69A] ${loading ? "animate-spin" : ""}`} />
-          Sync Live Telemetry
-        </button>
-      </div>
-
-      {/* Top Live Metrics Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { label: "Live US AQI", val: activeAqi, sub: selectedCity.name, accent: "text-[#0868C5]" },
-          { label: "Post-Policy AQI", val: effectiveAqi, sub: INTERVENTIONS[intervention].label, accent: "text-[#20A69A]" },
-          { label: "PM₂.₅ (µg/m³)", val: liveAq?.current?.pm2_5 ?? result?.prediction?.estimated_pm25 ?? "--", sub: "Fine Particulate", accent: "text-[#172B43]" },
-          { label: "PM₁₀ (µg/m³)", val: liveAq?.current?.pm10 ?? "--", sub: "Coarse Dust", accent: "text-[#172B43]" },
-          { label: "NO₂ / O₃", val: `${form.no2_ug_m3} / ${Math.round(liveAq?.current?.ozone ?? 42)}`, sub: "µg/m³", accent: "text-[#172B43]" },
-          { label: "Wind Speed", val: `${form.wind_speed_ms} m/s`, sub: `${form.temperature_c}°C • ${form.humidity_pct}% RH`, accent: "text-[#269B70]" },
-        ].map((k) => (
-          <div key={k.label} className="glass-panel p-3.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#536579]">{k.label}</div>
-            <div className={`text-xl font-display font-bold mt-1 ${k.accent}`}>{k.val}</div>
-            <div className="text-[10px] text-[#536579] truncate mt-0.5">{k.sub}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Health & Vulnerable Group Advisory + Source Attribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 glass-panel p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
-              <HeartPulse className="w-4 h-4 text-[#D95C63]" />
-              Public Health & Vulnerable Group Advisory
-            </h2>
-            <div className="flex items-center gap-2">
-              <span className={`text-xs font-bold ${guidance.color}`}>{guidance.level}</span>
-              <ProvenanceBadge mode={liveAq?.data_mode || "LIVE"} />
-            </div>
-          </div>
-
-          {guidance.schoolBadge && (
-            <div className="p-3 rounded-xl bg-[#D95C63]/12 border border-[#D95C63]/40 text-xs font-bold text-[#D95C63] flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 shrink-0" />
-              {guidance.schoolBadge}
+          {searchResults.length > 0 && (
+            <div className="absolute left-0 right-16 top-11 bg-white border border-[#D8E1EB] rounded-xl shadow-xl z-40 py-1">
+              {searchResults.map((r, i) => (
+                <button
+                  key={`${r.lat}-${r.lon}-${i}`}
+                  type="button"
+                  onClick={() => {
+                    const short = r.display_name.split(",").slice(0, 2).join(",").trim();
+                    setSearchResults([]);
+                    setSearchText(short);
+                    setLocationName(short);
+                    setClosedPolygon(null);
+                    setDrawnAirshed(null);
+                    setVertices([]);
+                    setCoords({ lat: r.lat, lon: r.lon, zoom: 10 });
+                  }}
+                  className="w-full px-3 py-2 text-left text-xs hover:bg-[#F7F9FC] flex items-start gap-2"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-[#20A69A] mt-0.5 shrink-0" />
+                  <span className="text-[#172B43] line-clamp-2">{r.display_name}</span>
+                </button>
+              ))}
             </div>
           )}
+        </form>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div className="p-3.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
-              <div className="font-bold text-[#172B43] mb-1">General Public</div>
-              <p className="text-[#536579] leading-relaxed">{guidance.general}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {ATMO_PRESETS.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              onClick={() => selectPreset(c)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                locationName === c.name
+                  ? "bg-[#20A69A] text-white border-[#17877D]"
+                  : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB] hover:border-[#20A69A]"
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 6 Dynamic KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
+        <div className="glass-panel p-4">
+          <div className="text-[11px] text-[#536579] font-medium">Live US AQI &amp; Category</div>
+          {aqState.loading ? (
+            <div className="text-xs text-[#536579] mt-2">Loading CAMS...</div>
+          ) : cur ? (
+            <>
+              <div className={`text-2xl font-display font-bold mt-1 ${aqiCat?.colorClass}`}>
+                {cur.usAqi} <span className="text-xs">({aqiCat?.label})</span>
+              </div>
+              <div className="text-[10px] text-[#536579] mt-0.5">
+                {policy !== "baseline" && effectiveAqi !== null
+                  ? `Post-Policy AQI: ${effectiveAqi}`
+                  : `European AQI: ${cur.europeanAqi}`}
+              </div>
+            </>
+          ) : (
+            <UnavailableRetry label="Unavailable" onRetry={() => loadAq(coords.lat, coords.lon)} />
+          )}
+        </div>
+
+        <div className="glass-panel p-4">
+          <div className="text-[11px] text-[#536579] font-medium">PM2.5 &amp; PM10 (µg/m³)</div>
+          {aqState.loading ? (
+            <div className="text-xs text-[#536579] mt-2">Loading PM...</div>
+          ) : cur ? (
+            <>
+              <div className="text-xl font-display font-bold text-[#172B43] mt-1">
+                {cur.pm25} / {cur.pm10} <span className="text-xs font-normal">µg/m³</span>
+              </div>
+              <div className="text-[10px] text-[#536579] mt-0.5">
+                {(cur.pm25 / 15).toFixed(1)}x WHO 24h limit (15 µg/m³)
+              </div>
+            </>
+          ) : (
+            <UnavailableRetry label="Unavailable" onRetry={() => loadAq(coords.lat, coords.lon)} />
+          )}
+        </div>
+
+        <div className="glass-panel p-4">
+          <div className="text-[11px] text-[#536579] font-medium">Orbital AOD &amp; Dust</div>
+          {aqState.loading ? (
+            <div className="text-xs text-[#536579] mt-2">Loading AOD...</div>
+          ) : cur ? (
+            <>
+              <div className="text-xl font-display font-bold text-[#0868C5] mt-1">
+                {cur.aod} AOD
+              </div>
+              <div className="text-[10px] text-[#536579] mt-0.5">
+                Mineral Dust: {cur.dust} µg/m³
+              </div>
+            </>
+          ) : (
+            <UnavailableRetry label="Unavailable" onRetry={() => loadAq(coords.lat, coords.lon)} />
+          )}
+        </div>
+
+        <div className="glass-panel p-4">
+          <div className="text-[11px] text-[#536579] font-medium">Trace Gases (µg/m³)</div>
+          {aqState.loading ? (
+            <div className="text-xs text-[#536579] mt-2">Loading gases...</div>
+          ) : cur ? (
+            <>
+              <div className="text-sm font-display font-bold text-[#172B43] mt-1">
+                NO₂ {cur.no2} • O₃ {cur.o3}
+              </div>
+              <div className="text-[10px] text-[#536579] mt-0.5">
+                SO₂ {cur.so2} • CO {cur.co} µg/m³
+              </div>
+            </>
+          ) : (
+            <UnavailableRetry label="Unavailable" onRetry={() => loadAq(coords.lat, coords.lon)} />
+          )}
+        </div>
+
+        <div className="glass-panel p-4">
+          <div className="text-[11px] text-[#536579] font-medium flex items-center gap-1">
+            <Sun className="w-3.5 h-3.5 text-[#E5AD43]" />
+            Methane (CH₄) &amp; UV
+          </div>
+          {aqState.loading ? (
+            <div className="text-xs text-[#536579] mt-2">Loading CH4/UV...</div>
+          ) : cur ? (
+            <>
+              <div className="text-xl font-display font-bold text-[#9E6E12] mt-1">
+                {cur.methane} ppb
+              </div>
+              <div className="text-[10px] text-[#536579] mt-0.5">
+                UV Index: {cur.uvIndex} ({cur.uvIndex >= 8 ? "Very High" : cur.uvIndex >= 6 ? "High" : cur.uvIndex >= 3 ? "Moderate" : "Low"})
+              </div>
+            </>
+          ) : (
+            <UnavailableRetry label="Unavailable" onRetry={() => loadAq(coords.lat, coords.lon)} />
+          )}
+        </div>
+
+        <div className="glass-panel p-4">
+          <div className="text-[11px] text-[#536579] font-medium">Dispersion Wind Vector</div>
+          {windState.loading ? (
+            <div className="text-xs text-[#536579] mt-2">Loading wind...</div>
+          ) : windState.data ? (
+            <>
+              <div className="text-xl font-display font-bold text-[#20A69A] mt-1">
+                {windState.data.windSpeedKmh} km/h {windState.data.windCompass}
+              </div>
+              <div className="text-[10px] text-[#536579] mt-0.5">
+                {windState.data.tempC}°C • RH {windState.data.humidityPct}% • {windState.data.pressureHpa} hPa
+              </div>
+            </>
+          ) : (
+            <UnavailableRetry label="Unavailable" onRetry={() => loadWind(coords.lat, coords.lon)} />
+          )}
+        </div>
+      </div>
+
+      {/* Top 2-Column Hero: Live Orbital Atmosphere Map + Live Telemetry & Chemical Attribution */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-7 glass-panel p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#20A69A]" />
+              Live Orbital Atmosphere Map ({locationName})
+            </h2>
+            {drawnAirshed && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#20A69A]/15 text-[#157B72] text-[11px] font-bold">
+                {drawnAirshed.areaKm2} km² • {drawnAirshed.perimeterKm} km
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <select
+              value={gibsLayer}
+              onChange={(e) => setGibsLayer(e.target.value as AtmoGibsLayerId)}
+              className="bg-[#F7F9FC] border border-[#D8E1EB] rounded-xl px-2.5 py-1.5 text-xs text-[#172B43]"
+            >
+              <option value="none">Base Satellite Only (Esri)</option>
+              {ATMO_GIBS_LAYERS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={gibsDate}
+              onChange={(e) => setGibsDate(e.target.value)}
+              className="bg-[#F7F9FC] border border-[#D8E1EB] rounded-xl px-2.5 py-1.5 text-xs text-[#172B43]"
+            />
+            <div className="flex items-center gap-2 px-2 text-[11px] text-[#536579]">
+              <span>Opacity</span>
+              <input
+                type="range"
+                min={0.2}
+                max={1}
+                step={0.05}
+                value={gibsOpacity}
+                onChange={(e) => setGibsOpacity(Number(e.target.value))}
+                className="flex-1 accent-[#20A69A]"
+              />
+              <span className="font-mono">{Math.round(gibsOpacity * 100)}%</span>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
-              <div className="font-bold text-[#0868C5] mb-1">Children & Elderly</div>
-              <p className="text-[#536579] leading-relaxed">{guidance.vulnerable}</p>
-            </div>
-            <div className="p-3.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
-              <div className="font-bold text-[#9E6E12] mb-1">Outdoor Workers</div>
-              <p className="text-[#536579] leading-relaxed">{guidance.workers}</p>
-            </div>
+          </div>
+
+          <AtmoLiveMap
+            center={[coords.lon, coords.lat]}
+            zoom={coords.zoom}
+            locationLabel={locationName}
+            gibsLayer={gibsLayer}
+            gibsDate={gibsDate}
+            gibsOpacity={gibsOpacity}
+            drawingMode={drawingMode}
+            vertices={vertices}
+            closedPolygon={closedPolygon}
+            onAddVertex={(pt) => setVertices((prev) => [...prev, pt])}
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setClosedPolygon(null);
+                setDrawnAirshed(null);
+                setVertices([]);
+                setDrawingMode((d) => !d);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition ${
+                drawingMode
+                  ? "bg-[#E5AD43] text-[#172B43] border-[#C99126]"
+                  : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB] hover:border-[#20A69A]"
+              }`}
+            >
+              <Pentagon className="w-3.5 h-3.5 text-[#20A69A]" />
+              {drawingMode ? `Click Map (${vertices.length} pts)...` : "Draw Air-Shed Boundary"}
+            </button>
+
+            {drawingMode && vertices.length >= 3 && (
+              <button
+                type="button"
+                onClick={finishAirshed}
+                className="px-3 py-1.5 rounded-xl bg-[#20A69A] hover:bg-[#17877D] text-white text-xs font-semibold flex items-center gap-1"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Finish
+              </button>
+            )}
+
+            {(vertices.length > 0 || closedPolygon) && (
+              <button
+                type="button"
+                onClick={clearAirshed}
+                className="px-3 py-1.5 rounded-xl bg-white border border-[#D8E1EB] text-[#D95C63] text-xs font-semibold flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Source Attribution & Policy Intervention */}
-        <div className="glass-panel p-5 space-y-3.5">
-          <h2 className="text-sm font-display font-bold text-[#172B43]">Pollution Source Attribution</h2>
-          <div className="space-y-2 text-xs">
-            {[
-              ["Vehicular Exhaust", no2Share, "bg-[#2878C7]"],
-              ["Industrial / Thermal", indShare, "bg-[#D95C63]"],
-              ["Construction & Road Dust", dustShare, "bg-[#E5AD43]"],
-              ["Biomass / Secondary", bioShare, "bg-[#20A69A]"],
-            ].map(([name, pct, barCls]) => (
-              <div key={String(name)}>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-[#536579]">{name}</span>
-                  <span className="font-mono font-semibold text-[#172B43]">{pct}%</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-[#E2E8F0] overflow-hidden">
-                  <div className={`h-full rounded-full ${barCls}`} style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-            ))}
+        {/* Right: Chemical Ratio Attribution + Policy Simulator + NASA POWER 30d Baseline */}
+        <div className="xl:col-span-5 glass-panel p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
+              <Flame className="w-4 h-4 text-[#E5AD43]" />
+              Live Pollutant Chemistry Attribution
+            </h2>
+            <ProvenanceBadge mode="LIVE" />
           </div>
 
-          <div className="pt-2 border-t border-[#D8E1EB]">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#536579] mb-2">
-              Simulate Policy Intervention
+          {attribution ? (
+            <div className="space-y-2.5 text-xs">
+              {[
+                { label: "Traffic / Combustion (NO₂ + CO)", pct: attribution.trafficPct, color: "bg-[#2878C7]" },
+                { label: "Dust / Coarse Construction (PM10 - PM2.5 + Dust)", pct: attribution.dustPct, color: "bg-[#E5AD43]" },
+                { label: "Industrial / Thermal (SO₂ + Fine Aerosol)", pct: attribution.industrialPct, color: "bg-[#D95C63]" },
+                { label: "Secondary Photochemical / Smog (O₃ + PM2.5)", pct: attribution.photochemicalPct, color: "bg-[#20A69A]" },
+              ].map((item) => (
+                <div key={item.label} className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-[#172B43] font-medium">{item.label}</span>
+                    <span className="font-mono font-bold text-[#172B43]">{item.pct}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#E2E8F0] overflow-hidden">
+                    <div className={`h-full ${item.color}`} style={{ width: `${item.pct}%` }} />
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(Object.keys(INTERVENTIONS) as InterventionId[]).map((id) => (
+          ) : aqState.loading ? (
+            <div className="text-xs text-[#536579]">Calculating live chemical ratios...</div>
+          ) : (
+            <UnavailableRetry label="Chemistry Feed Unavailable" onRetry={() => loadAq(coords.lat, coords.lon)} />
+          )}
+
+          <div className="pt-3 border-t border-[#D8E1EB] space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-bold text-[#172B43]">
+              <span className="flex items-center gap-1.5">
+                <ShieldAlert className="w-4 h-4 text-[#2878C7]" />
+                Simulate Policy Intervention
+              </span>
+              {policy !== "baseline" && (
+                <span className="text-[11px] font-mono text-[#269B70]">
+                  -{Math.round(policyReduction * 100)}% weighted reduction
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {POLICIES.map((p) => (
                 <button
-                  key={id}
-                  onClick={() => setIntervention(id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border text-left transition ${
-                    intervention === id
-                      ? "bg-[#20A69A] text-white border-[#17877D]"
-                      : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB] hover:border-[#20A69A]"
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPolicy(p.id)}
+                  className={`p-2.5 rounded-xl text-left text-xs border transition ${
+                    policy === p.id
+                      ? "bg-[#10243A] text-white border-[#10243A]"
+                      : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB] hover:border-[#2878C7]"
                   }`}
                 >
-                  {INTERVENTIONS[id].label}
+                  <div className="font-semibold">{p.label}</div>
+                  <div className={`text-[10px] mt-0.5 ${policy === p.id ? "text-white/75" : "text-[#536579]"}`}>
+                    {p.desc}
+                  </div>
                 </button>
               ))}
             </div>
           </div>
+
+          <div className="pt-3 border-t border-[#D8E1EB] text-xs">
+            <div className="font-bold text-[#172B43] mb-1.5">NASA POWER 30-Day Atmospheric Baseline</div>
+            {powerState.loading ? (
+              <div className="text-[#536579]">Loading 30-day climatology...</div>
+            ) : powerState.data ? (
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="p-2.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+                  30d Mean Temp / RH: <strong>{powerState.data.meanTemp30dC ?? "—"}°C / {powerState.data.meanRh30dPct ?? "—"}%</strong>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+                  30d Mean Wind / Solar: <strong>{powerState.data.meanWind30dMs ?? "—"} m/s / {powerState.data.meanSolar30dMj ?? "—"} MJ</strong>
+                </div>
+              </div>
+            ) : (
+              <UnavailableRetry label="NASA POWER Unavailable" onRetry={() => loadPower(coords.lat, coords.lon)} />
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 24h Policy Forecast + Feature Importance */}
-      {result && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="glass-panel p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-display font-bold text-[#172B43]">
-                24h PM₂.₅ Dispersion & Policy Impact Forecast
-              </h3>
-              <ProvenanceBadge mode="AI_PREDICTION" />
-            </div>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={forecastCurve}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#D8E1EB" />
-                  <XAxis dataKey="hour_offset" stroke="#536579" fontSize={10} tickFormatter={(v) => `+${v}h`} />
-                  <YAxis stroke="#536579" fontSize={10} />
-                  <Tooltip contentStyle={{ backgroundColor: "#FFFFFF", borderColor: "#D8E1EB", borderRadius: "12px" }} />
-                  <Area type="monotone" dataKey="predicted_pm25" stroke="#94A3B8" fill="#94A3B8" fillOpacity={0.14} name="Baseline PM2.5" />
-                  <Area type="monotone" dataKey="policy_pm25" stroke="#2878C7" fill="#20A69A" fillOpacity={0.25} name="With Intervention" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="glass-panel p-5">
-            <h3 className="text-sm font-display font-bold text-[#172B43] mb-3">
-              Model Explainability (Feature Importance %)
-            </h3>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={featData} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#D8E1EB" />
-                  <XAxis type="number" stroke="#536579" fontSize={10} />
-                  <YAxis dataKey="feature" type="category" stroke="#536579" fontSize={10} width={75} />
-                  <Tooltip contentStyle={{ backgroundColor: "#FFFFFF", borderColor: "#D8E1EB", borderRadius: "12px" }} />
-                  <Bar dataKey="importance" fill="#2878C7" radius={[0, 6, 6, 0]} name="Importance %" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Collapsible What-If Policy Simulator */}
-      <div className="glass-panel p-4">
-        <button
-          onClick={() => setShowSimulator((s) => !s)}
-          className="w-full flex items-center justify-between text-xs font-bold text-[#172B43]"
-        >
-          <span className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-[#2878C7]" />
-            What-If Policy & Satellite Column Simulator (Manual Overrides)
+      {/* Real 72-Hour Dispersion Chart */}
+      <div className="glass-panel p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-display font-bold text-[#172B43]">
+            Live 72-Hour CAMS Hourly Dispersion Forecast (µg/m³ &amp; US AQI)
+          </h2>
+          <span className="text-[11px] font-mono text-[#536579]">
+            Source: Open-Meteo CAMS Hourly • {chartSeries.length} live hours
           </span>
-          {showSimulator ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </button>
+        </div>
 
-        {showSimulator && (
-          <div className="mt-4 pt-4 border-t border-[#D8E1EB] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            {[
-              ["NO₂ (µg/m³)", "no2_ug_m3", 1, 150],
-              ["SO₂ (µg/m³)", "so2_ug_m3", 1, 100],
-              ["HCHO (µg/m³)", "hcho_ug_m3", 1, 60],
-              ["AOD (550nm)", "aod_550", 0.05, 2.0],
-              ["Wind Speed (m/s)", "wind_speed_ms", 0.5, 20],
-            ].map(([label, key, min, max]) => (
-              <div key={String(key)}>
-                <div className="flex justify-between text-xs text-[#536579] mb-1">
-                  <span>{label}</span>
-                  <span className="font-mono font-semibold text-[#0868C5]">{(form as any)[String(key)]}</span>
-                </div>
-                <input
-                  type="range"
-                  min={Number(min)}
-                  max={Number(max)}
-                  step={key === "aod_550" ? 0.02 : 1}
-                  value={(form as any)[String(key)]}
-                  onChange={(e) => setForm({ ...form, [String(key)]: Number(e.target.value) })}
-                  className="w-full accent-[#2878C7]"
-                />
-              </div>
-            ))}
-            <div className="sm:col-span-2 lg:col-span-5 flex justify-end">
-              <button
-                onClick={runPrediction}
-                className="px-4 py-2 rounded-xl bg-[#2878C7] hover:bg-[#0868C5] text-white text-xs font-semibold"
-              >
-                Recalculate What-If Scenario
-              </button>
-            </div>
+        {aqState.error ? (
+          <UnavailableRetry label={`72h Forecast Unavailable (${aqState.error})`} onRetry={() => loadAq(coords.lat, coords.lon)} />
+        ) : (
+          <div className="h-[250px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={chartSeries}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#536579" }} interval={11} />
+                <YAxis yAxisId="left" tick={{ fontSize: 10, fill: "#536579" }} />
+                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10, fill: "#2878C7" }} />
+                <Tooltip />
+                <Area yAxisId="left" type="monotone" dataKey="pm10" name="PM10 (µg/m³)" fill="#cbd5e1" stroke="#64748b" fillOpacity={0.35} />
+                <Line yAxisId="left" type="monotone" dataKey="pm25" name="PM2.5 (µg/m³)" stroke="#D95C63" strokeWidth={2.2} dot={false} />
+                {policy !== "baseline" && (
+                  <Line yAxisId="left" type="monotone" dataKey="policyPm25" name="Post-Policy PM2.5 (µg/m³)" stroke="#269B70" strokeWidth={2.2} strokeDasharray="5 4" dot={false} />
+                )}
+                <Line yAxisId="right" type="monotone" dataKey="usAqi" name="US AQI" stroke="#2878C7" strokeWidth={1.8} dot={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
           </div>
         )}
       </div>
 
-      {/* Map & Stations */}
-      <div className="glass-panel p-5">
-        <h2 className="text-sm font-display font-bold text-[#172B43] mb-3">Atmospheric Monitoring Footprint</h2>
-        <GeoIntelMap
-          heightClass="h-[250px]"
-          center={[selectedCity.lon, selectedCity.lat]}
-          zoom={3.6}
-          markers={[
-            {
-              id: "selected-city",
-              title: `${selectedCity.name} (${liveAq?.data_mode || "LIVE"})`,
-              subtitle: `US AQI ${activeAqi} • PM2.5 ${liveAq?.current?.pm2_5 ?? "--"}`,
-              latitude: selectedCity.lat,
-              longitude: selectedCity.lon,
-              color: activeAqi > 150 ? "#D95C63" : "#0868C5",
-            },
-            ...observations.map((o: any) => ({
-              id: o.id,
-              title: o.location_name,
-              subtitle: `Est. AQI ${o.estimated_aqi} (${o.data_mode})`,
-              latitude: o.latitude,
-              longitude: o.longitude,
-              color: o.estimated_aqi > 150 ? "#D95C63" : "#20A69A",
-            })),
-          ]}
-        />
+      {/* Multilingual Plain-Language Health Advisory + Safe Exercise Window */}
+      <div className="glass-panel p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
+              <HeartPulse className="w-4 h-4 text-[#D95C63]" />
+              Plain-Language Health Advisory &amp; Safe Exercise Window
+            </h2>
+            <p className="text-[11px] text-[#536579]">
+              Lowest-AQI 3h window in next 24h: <strong className="text-[#269B70]">{exerciseWindow}</strong>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ["en", "English"],
+                ["mr", "मराठी"],
+                ["hi", "हिंदी"],
+              ] as Array<[HealthLang, string]>
+            ).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setHealthLang(code)}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold border ${
+                  healthLang === code
+                    ? "bg-[#10243A] text-white border-[#10243A]"
+                    : "bg-[#F7F9FC] text-[#172B43] border-[#D8E1EB]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={toggleSpeak}
+              className="px-3 py-1 rounded-xl bg-[#2878C7] text-white text-xs font-semibold flex items-center gap-1.5"
+            >
+              {speaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              {speaking ? "Stop" : "Listen"}
+            </button>
+          </div>
+        </div>
+
+        {advisory ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="p-3.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+              <div className="font-bold text-[#172B43] mb-1">General Public</div>
+              <p className="text-[#536579] leading-relaxed">{advisory.general}</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+              <div className="font-bold text-[#9E6E12] mb-1">Children &amp; Elderly</div>
+              <p className="text-[#536579] leading-relaxed">{advisory.vulnerable}</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+              <div className="font-bold text-[#0868C5] mb-1">Outdoor Workers</div>
+              <p className="text-[#536579] leading-relaxed">{advisory.workers}</p>
+            </div>
+          </div>
+        ) : (
+          <UnavailableRetry label="Advisory Unavailable" onRetry={() => loadAq(coords.lat, coords.lon)} />
+        )}
+      </div>
+
+      {/* Live Provider Status Footer */}
+      <div className="glass-panel px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+        <span className="font-semibold text-[#172B43]">Live Provider Status</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {[
+            { name: "Open-Meteo CAMS Air Quality", ok: Boolean(aqState.data), loading: aqState.loading },
+            { name: "NASA GIBS Atmosphere", ok: gibsLayer !== "none", loading: false },
+            { name: "NASA POWER Baseline", ok: Boolean(powerState.data), loading: powerState.loading },
+            { name: "Open-Meteo Wind", ok: Boolean(windState.data), loading: windState.loading },
+          ].map((p) => (
+            <div
+              key={p.name}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F7F9FC] border border-[#D8E1EB]"
+            >
+              {p.loading ? (
+                <RefreshCw className="w-3 h-3 animate-spin text-[#2878C7]" />
+              ) : p.ok ? (
+                <CheckCircle2 className="w-3 h-3 text-[#269B70]" />
+              ) : (
+                <AlertTriangle className="w-3 h-3 text-[#D95C63]" />
+              )}
+              <span className="font-semibold text-[#172B43]">{p.name}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
