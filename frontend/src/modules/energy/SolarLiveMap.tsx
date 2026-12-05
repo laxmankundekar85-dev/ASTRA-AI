@@ -54,7 +54,7 @@ export function SolarLiveMap({
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 15,
+            maxzoom: 17,
             attribution: "Esri World Imagery",
           },
           osmLabels: {
@@ -63,7 +63,7 @@ export function SolarLiveMap({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 15,
+            maxzoom: 17,
           },
         },
         layers: [
@@ -170,7 +170,17 @@ export function SolarLiveMap({
           id: "gibs-overlay",
           type: "raster",
           source: "gibs-overlay",
-          paint: { "raster-opacity": gibsOpacity },
+          paint: {
+            "raster-opacity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              def.maxzoom,
+              gibsOpacity,
+              def.maxzoom + 3.5,
+              0,
+            ],
+          },
         },
         beforeId
       );
