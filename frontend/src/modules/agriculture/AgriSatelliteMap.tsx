@@ -1,0 +1,266 @@
+import { useEffect, useRef } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { GIBS_LAYERS, GibsLayerId } from "./agriApi";
+
+export interface AgriMarker {
+  id: string;
+  title: string;
+  subtitle: string;
+  latitude: number;
+  longitude: number;
+  color?: string;
+}
+
+interface AgriSatelliteMapProps {
+  center: [number, number];
+  zoom?: number;
+  markers: AgriMarker[];
+  gibsLayer: GibsLayerId;
+  gibsDate: string;
+  gibsOpacity: number;
+  drawingMode: boolean;
+  vertices: Array<[number, number]>;
+  closedPolygon: Array<[number, number]> | null;
+  onAddVertex: (coord: [number, number]) => void;
+  onMarkerClick?: (m: AgriMarker) => void;
+}
+
+export function AgriSatelliteMap({
+  center,
+  zoom = 6,
+  markers,
+  gibsLayer,
+  gibsDate,
+  gibsOpacity,
+  drawingMode,
+  vertices,
+  closedPolygon,
+  onAddVertex,
+  onMarkerClick,
+}: AgriSatelliteMapProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerObjsRef = useRef<maplibregl.Marker[]>([]);
+  const drawingRef = useRef(drawingMode);
+  const onAddVertexRef = useRef(onAddVertex);
+  const mapReadyRef = useRef(false);
+
+  drawingRef.current = drawingMode;
+  onAddVertexRef.current = onAddVertex;
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: {
+        version: 8,
+        sources: {
+          esriSatellite: {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+            ],
+            tileSize: 256,
+            attribution: "Esri World Imagery",
+          },
+          osmLabels: {
+            type: "raster",
+            tiles: [
+              "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+            ],
+            tileSize: 256,
+          },
+        },
+        layers: [
+          { id: "esri-base", type: "raster", source: "esriSatellite" },
+          { id: "esri-labels", type: "raster", source: "osmLabels", paint: { "raster-opacity": 0.78 } },
+        ],
+      },
+      center,
+      zoom,
+    });
+
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
+
+    map.on("load", () => {
+      mapReadyRef.current = true;
+      map.addSource("farm-draw-src", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "farm-draw-fill",
+        type: "fill",
+        source: "farm-draw-src",
+        filter: ["==", "$type", "Polygon"],
+        paint: { "fill-color": "#269B70", "fill-opacity": 0.28 },
+      });
+      map.addLayer({
+        id: "farm-draw-line",
+        type: "line",
+        source: "farm-draw-src",
+        paint: { "line-color": "#22d3ee", "line-width": 2.5 },
+      });
+      map.addLayer({
+        id: "farm-draw-pts",
+        type: "circle",
+        source: "farm-draw-src",
+        filter: ["==", "$type", "Point"],
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#f59e0b",
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+    });
+
+    map.on("click", (e) => {
+      if (drawingRef.current) {
+        onAddVertexRef.current([Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))]);
+      }
+    });
+
+    mapRef.current = map;
+    return () => {
+      mapReadyRef.current = false;
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Fly when center changes
+  useEffect(() => {
+    if (!mapRef.current) return;
+    mapRef.current.flyTo({ center, zoom, essential: true, duration: 900 });
+  }, [center[0], center[1], zoom]);
+
+  // Cursor style for polygon drawing
+  useEffect(() => {
+    if (!mapRef.current) return;
+    mapRef.current.getCanvas().style.cursor = drawingMode ? "crosshair" : "";
+  }, [drawingMode]);
+
+  // Update NASA GIBS WMTS raster layer
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const applyGibs = () => {
+      if (map.getLayer("gibs-overlay-layer")) map.removeLayer("gibs-overlay-layer");
+      if (map.getSource("gibs-overlay-src")) map.removeSource("gibs-overlay-src");
+
+      if (gibsLayer === "none") return;
+      const def = GIBS_LAYERS.find((l) => l.id === gibsLayer);
+      if (!def) return;
+
+      map.addSource("gibs-overlay-src", {
+        type: "raster",
+        tiles: [def.buildUrl(gibsDate)],
+        tileSize: 256,
+        maxzoom: def.maxzoom,
+        attribution: "NASA GIBS",
+      });
+
+      map.addLayer(
+        {
+          id: "gibs-overlay-layer",
+          type: "raster",
+          source: "gibs-overlay-src",
+          paint: { "raster-opacity": gibsOpacity },
+        },
+        "esri-labels"
+      );
+    };
+
+    if (mapReadyRef.current && map.isStyleLoaded()) {
+      applyGibs();
+    } else {
+      map.once("load", applyGibs);
+    }
+  }, [gibsLayer, gibsDate, gibsOpacity]);
+
+  // Update polygon / vertices GeoJSON
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReadyRef.current) return;
+    const src = map.getSource("farm-draw-src") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+
+    const features: any[] = [];
+    const activePts = closedPolygon || vertices;
+
+    activePts.forEach((pt) => {
+      features.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: pt },
+        properties: {},
+      });
+    });
+
+    if (closedPolygon && closedPolygon.length >= 3) {
+      features.push({
+        type: "Feature",
+        geometry: {
+          type: "Polygon",
+          coordinates: [[...closedPolygon, closedPolygon[0]]],
+        },
+        properties: {},
+      });
+    } else if (vertices.length >= 2) {
+      features.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: vertices },
+        properties: {},
+      });
+    }
+
+    src.setData({ type: "FeatureCollection", features });
+  }, [vertices, closedPolygon]);
+
+  // Update zone markers
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    markerObjsRef.current.forEach((m) => m.remove());
+    markerObjsRef.current = [];
+
+    markers.forEach((mk) => {
+      const el = document.createElement("div");
+      el.style.width = "14px";
+      el.style.height = "14px";
+      el.style.borderRadius = "9999px";
+      el.style.backgroundColor = mk.color || "#269B70";
+      el.style.border = "2px solid #ffffff";
+      el.style.boxShadow = "0 0 8px rgba(0,0,0,0.45)";
+      el.style.cursor = "pointer";
+
+      const popup = new maplibregl.Popup({ offset: 14 }).setHTML(
+        `<div style="font-family:Inter,sans-serif;color:#172B43;font-size:12px;">
+          <div style="font-weight:700;">${mk.title}</div>
+          <div style="color:#536579;font-size:11px;margin-top:2px;">${mk.subtitle}</div>
+        </div>`
+      );
+
+      const m = new maplibregl.Marker({ element: el })
+        .setLngLat([mk.longitude, mk.latitude])
+        .setPopup(popup)
+        .addTo(map);
+
+      el.addEventListener("click", () => {
+        if (!drawingRef.current) onMarkerClick?.(mk);
+      });
+      markerObjsRef.current.push(m);
+    });
+  }, [markers, onMarkerClick]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="w-full h-[320px] sm:h-[380px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm"
+    />
+  );
+}
