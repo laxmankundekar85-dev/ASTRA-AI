@@ -63,6 +63,7 @@ export function AgriSatelliteMap({
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
+            maxzoom: 17,
             attribution: "Esri World Imagery",
           },
           osmLabels: {
@@ -71,6 +72,7 @@ export function AgriSatelliteMap({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
+            maxzoom: 17,
           },
         },
         layers: [
@@ -169,7 +171,17 @@ export function AgriSatelliteMap({
           id: "gibs-overlay-layer",
           type: "raster",
           source: "gibs-overlay-src",
-          paint: { "raster-opacity": gibsOpacity },
+          paint: {
+            "raster-opacity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              def.maxzoom,
+              gibsOpacity,
+              def.maxzoom + 5,
+              Math.min(gibsOpacity, 0.25),
+            ],
+          },
         },
         "esri-labels"
       );

@@ -85,7 +85,7 @@ export function AgriculturePage() {
   // NASA GIBS layer controls
   const [gibsLayer, setGibsLayer] = useState<GibsLayerId>("ndvi");
   const [gibsDate, setGibsDate] = useState(DEFAULT_GIBS_DATE);
-  const [gibsOpacity, setGibsOpacity] = useState(0.7);
+  const [gibsOpacity, setGibsOpacity] = useState(0.55);
 
   // Native MapLibre farm polygon drawing
   const [drawingMode, setDrawingMode] = useState(false);
