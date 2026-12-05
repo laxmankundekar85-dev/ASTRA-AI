@@ -1,0 +1,192 @@
+import { useRef, useState } from "react";
+import { ImageUp, Layers } from "lucide-react";
+
+interface PixelBreakdown {
+  vegetationPct: number;
+  waterPct: number;
+  burnedPct: number;
+  barePct: number;
+  severity: "CRITICAL" | "HIGH" | "MODERATE" | "LOW";
+}
+
+export function DamagePixelEstimator() {
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [maskUrl, setMaskUrl] = useState<string | null>(null);
+  const [showMask, setShowMask] = useState(true);
+  const [stats, setStats] = useState<PixelBreakdown | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const handleUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      setImageUrl(dataUrl);
+      const img = new Image();
+      img.onload = () => {
+        const w = Math.min(320, img.width || 320);
+        const h = Math.max(180, Math.round((img.height / Math.max(1, img.width)) * w));
+        const canvas = canvasRef.current || document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        ctx.drawImage(img, 0, 0, w, h);
+        const frame = ctx.getImageData(0, 0, w, h);
+        const d = frame.data;
+        const maskFrame = ctx.createImageData(w, h);
+        const md = maskFrame.data;
+
+        let veg = 0;
+        let water = 0;
+        let burned = 0;
+        let bare = 0;
+        const total = w * h;
+
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i];
+          const g = d[i + 1];
+          const b = d[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          if (r > g + 28 && r > b + 28 && r > 110) {
+            // Thermal / Flame / Burned scar
+            burned++;
+            md[i] = 239;
+            md[i + 1] = 68;
+            md[i + 2] = 68;
+            md[i + 3] = 175;
+          } else if (lum < 58 && Math.abs(r - g) < 18 && Math.abs(g - b) < 18) {
+            // Dark char / ash
+            burned++;
+            md[i] = 220;
+            md[i + 1] = 38;
+            md[i + 2] = 38;
+            md[i + 3] = 155;
+          } else if (b > r + 15 && b >= g) {
+            // Water / Flooded
+            water++;
+            md[i] = 6;
+            md[i + 1] = 182;
+            md[i + 2] = 212;
+            md[i + 3] = 165;
+          } else if (g > r + 10 && g > b + 8) {
+            // Vegetation / Intact
+            veg++;
+            md[i] = 34;
+            md[i + 1] = 197;
+            md[i + 2] = 94;
+            md[i + 3] = 110;
+          } else {
+            // Bare / Debris
+            bare++;
+            md[i] = 245;
+            md[i + 1] = 158;
+            md[i + 2] = 11;
+            md[i + 3] = 120;
+          }
+        }
+
+        ctx.putImageData(maskFrame, 0, 0);
+        setMaskUrl(canvas.toDataURL("image/png"));
+
+        const vegetationPct = Number(((veg / total) * 100).toFixed(1));
+        const waterPct = Number(((water / total) * 100).toFixed(1));
+        const burnedPct = Number(((burned / total) * 100).toFixed(1));
+        const barePct = Number(((bare / total) * 100).toFixed(1));
+        const hazardSum = burnedPct + waterPct;
+        const severity: PixelBreakdown["severity"] =
+          hazardSum >= 45 ? "CRITICAL" : hazardSum >= 25 ? "HIGH" : hazardSum >= 12 ? "MODERATE" : "LOW";
+
+        setStats({ vegetationPct, waterPct, burnedPct, barePct, severity });
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="glass-panel p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-display font-bold text-[#172B43] flex items-center gap-2">
+            <ImageUp className="w-4 h-4 text-[#2878C7]" />
+            Client-Side Drone / Satellite Damage Pixel Estimator
+          </h2>
+          <p className="text-[11px] text-[#536579]">
+            Upload any aerial PNG/JPG to run live HTML5 &lt;canvas&gt; RGB pixel classification &amp; thermal/flood heat-masking
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {maskUrl && (
+            <button
+              type="button"
+              onClick={() => setShowMask((m) => !m)}
+              className="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB] text-xs font-semibold text-[#172B43] flex items-center gap-1"
+            >
+              <Layers className="w-3.5 h-3.5 text-[#2878C7]" />
+              {showMask ? "Hide Heat Mask" : "Show Heat Mask"}
+            </button>
+          )}
+          <label className="px-3.5 py-1.5 rounded-xl bg-[#2878C7] hover:bg-[#0868C5] text-white text-xs font-semibold cursor-pointer">
+            Upload Aerial Image
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleUpload(f);
+              }}
+            />
+          </label>
+        </div>
+      </div>
+
+      <canvas ref={canvasRef} className="hidden" />
+
+      {imageUrl && stats ? (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <div className="md:col-span-6 relative rounded-xl overflow-hidden border border-[#D8E1EB] bg-[#061321] h-[220px]">
+            <img src={imageUrl} alt="Uploaded aerial" className="w-full h-full object-cover" />
+            {showMask && maskUrl && (
+              <img
+                src={maskUrl}
+                alt="Classification heat mask"
+                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+              />
+            )}
+          </div>
+
+          <div className="md:col-span-6 grid grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+              <div className="text-[#536579]">Vegetation / Intact</div>
+              <div className="text-lg font-display font-bold text-[#269B70]">{stats.vegetationPct}%</div>
+            </div>
+            <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+              <div className="text-[#536579]">Water / Flooded</div>
+              <div className="text-lg font-display font-bold text-[#0868C5]">{stats.waterPct}%</div>
+            </div>
+            <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+              <div className="text-[#536579]">Burned / Thermal</div>
+              <div className="text-lg font-display font-bold text-[#D95C63]">{stats.burnedPct}%</div>
+            </div>
+            <div className="p-3 rounded-xl bg-[#F7F9FC] border border-[#D8E1EB]">
+              <div className="text-[#536579]">Bare / Debris</div>
+              <div className="text-lg font-display font-bold text-[#9E6E12]">{stats.barePct}%</div>
+            </div>
+            <div className="col-span-2 p-3 rounded-xl bg-[#10243A] text-white flex items-center justify-between">
+              <span className="text-xs">Classified Damage Severity</span>
+              <span className="font-display font-bold text-[#22d3ee]">{stats.severity}</span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="p-6 rounded-xl border border-dashed border-[#D8E1EB] bg-[#F7F9FC] text-center text-xs text-[#536579]">
+          Upload any drone, aerial, or satellite JPG/PNG image to compute real pixel-level damage percentages.
+        </div>
+      )}
+    </div>
+  );
+}
