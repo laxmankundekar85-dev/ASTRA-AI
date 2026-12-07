@@ -2,49 +2,49 @@
 
 > **Intelligence Beyond Earth. Insights for Our Planet.**
 
-ASTRA AI is a unified, modular satellite intelligence and Earth observation platform that integrates atmospheric monitoring, disaster detection, agricultural analytics, penalty-aware solar energy forecasting, space situational awareness, and an interactive 3D Earth & Solar System Explorer.
+ASTRA AI is a **100% live**, fail-closed orbital intelligence and Earth-observation platform combining real-time space telemetry, 3D Earth & Solar System digital twins, satellite imagery overlays, and browser-side SGP4 astrodynamics—with **zero mock data**.
 
-## Architecture Overview
+---
 
-```text
-ASTRA AI/
-├── frontend/          # React 19 + TypeScript + Vite + Tailwind CSS + Three.js / R3F + MapLibre GL
-├── backend/           # FastAPI + Pydantic v2 + SQLAlchemy 2.0 + PostGIS/SQLite + Auth + RBAC
-├── ai-engine/         # Shared ML/CV pipelines (Atmosphere, Disaster, Agriculture, Energy, Space)
-├── database/          # PostgreSQL + PostGIS schemas & Alembic migrations
-├── infrastructure/    # Dockerfiles & deployment configs
-└── docs/              # Architecture, API, AI models, and Data source documentation
-```
+## 10 Core Live Modules (3 Sections)
 
-## Core Intelligence Modules
+### 1. Earth & Space
+- **Overview (`/`)** — Live Mission Control aggregating global hazards (**NASA EONET v3 + USGS Seismic**), atmospheric AQI (**Open-Meteo CAMS**), solar/ocean telemetry (**Open-Meteo Solar + Marine**), space weather (**NOAA SWPC**), a 3D Earth Observation Preview globe, Cross-Domain Cascade Intelligence, and scrollable **Active Intelligence Alerts** (linked from the top-navbar bell).
+- **3D Earth Digital Twin (`/earth-3d`)** — CesiumJS 3D globe with real-time **ISS** tracking (`api.wheretheiss.at`, 15s polling), live NASA EONET + USGS hazard pins, today-first **NASA GIBS** satellite layers, click/search **Open-Meteo + OSM Nominatim** point telemetry, and downscaled **CMIP6 HighResMIP (`EC_Earth3P_HR`)** climate projections (`2026–2050` vs. `2025` baseline).
+- **Space Explorer (`/explorer`)** — Interactive Three.js / React Three Fiber 3D Solar System featuring a 680-body instanced **Main Asteroid Belt**, live **NASA NeoWs** Near-Earth Asteroid flyby trajectories (color-coded `PHA` vs. `Nominal`), interactive camera & time-warp controls (`1x`, `10x`, `100x`), planetary/NEO telemetry inspector, and live **NASA APOD** with automatic **NASA Image & Video Library** fallback.
 
-1. **Atmosphere Intelligence**: Satellite NO2/SO2/HCHO/AOD-informed AQI estimation, spatial interpolation for unmonitored regions, 24h forecasting, and uncertainty bounds.
-2. **Disaster Intelligence**: Wildfire, flood, and landslide detection, severity classification, before/after comparison, and geographic risk mapping.
-3. **Agriculture Intelligence**: NDVI/EVI/NDWI vegetation health indices, crop stress classification, soil moisture estimation, and uncertainty-aware irrigation recommendations.
-4. **Solar & Energy Intelligence**: Optical-flow cloud motion tracking, Random Forest / XGBoost 2-hour solar generation forecasting, and a **penalty-aware grid commitment optimizer** with configurable regulatory rules.
-5. **Space Intelligence & V2 Orbital Operations**: SGP4 TLE orbital propagation (CelesTrak GP catalog + fallback), 72h conjunction screening & avoidance simulation (`/api/v1/v2/orbital/*`), autonomous satellite mission & acquisition planner, live NOAA SWPC space weather, and `IsolationForest` satellite telemetry anomaly detection.
-6. **Earth Digital Twin, Lunar & Ocean Intelligence (V2)**: Interactive 3D Earth Digital Twin (CesiumJS + SSP1-2.6/SSP2-4.5/SSP5-8.5 scenario projection 2020–2050), Lunar surface crater/boulder/slope landing-safety analyzer, Ocean & Coastal SST/chlorophyll/bleaching monitor, Cross-Domain Cascade Intelligence 2.0 graph, and Autonomous Mission Commander.
-7. **3D Space Explorer**: Interactive CesiumJS 3D Earth and Three.js / React Three Fiber Solar System Explorer.
+### 2. Earth Intelligence
+- **Atmosphere AI (`/atmosphere`)** — Live **Open-Meteo CAMS** AQI/PM2.5/AOD, **NASA GIBS** aerosol & cloud overlays, **Draw Air-Shed Boundary** polygon tool, 40 km **Upwind Plume Corridor** with Nominatim reverse-geocoded origin, and **NASA POWER** 30-day atmospheric stagnation/inversion detection.
+- **Disaster AI (`/disaster`)** — Live **NASA EONET v3** + **USGS** seismic feeds, **NASA GIBS** pre/post-event imagery comparator, and pixel-level damage estimation.
+- **Agriculture AI (`/agriculture`)** — Live agrometeorology, vegetation/soil health indices, NASA GIBS overlays, 7-day operational scheduling, and **Draw Farm Boundary** polygon crop-suitability analysis.
+- **Ocean Intelligence (`/ocean`)** — Live **Open-Meteo Marine** sea-surface temperature, wave height, and swell telemetry, **NASA GIBS MUR SST** ocean overlays, offshore basin presets, and **Draw Marine Zone** polygon analysis.
+- **Solar & Energy AI (`/energy`)** — Live **Open-Meteo** irradiance (`GTI`/`GHI`), **NASA POWER** 30-day Clear-Sky Index (`CSI`), BESS dispatch & grid tariff optimization, VIIRS/cloud GIBS overlays, and **Draw Solar Park / Rooftop** PV sizing.
 
-## Data Integrity & Provenance
+### 3. Orbital Operations
+- **Space Weather (`/space-weather`)** — 100% live **NOAA SWPC** Planetary K-Index, **DSCOVR L1** Real-Time Solar Wind & IMF (`rtsw_wind_1m.json` / `rtsw_mag_1m.json` + summary fallbacks), NOAA `R/S/G` Space Weather Scales, **GOES** X-Ray flare class, official SWPC alert bulletins, live **NASA SDO** Sun Monitor (`AIA 193 Å`, `AIA 131 Å`, `HMI Magnetogram`), **NOAA OVATION** Aurora Oval viewer, and Operational Impact Matrix.
+- **Space Debris Intelligence (`/debris`)** — Live **CelesTrak GP OMM** ingestion (`GROUP=stations`, `COSMOS 2251 DEB`, `FENGYUN 1C DEB`, `SPECIAL=DECAYING`), browser-side **SGP4 propagation** via `satellite.js`, 90-minute conjunction screening & `Δv` avoidance-burn simulator, antimeridian-split **MapLibre GL** ground tracks over Esri World Imagery with pulsing TCA markers, and live Atmospheric Re-Entry Watch table.
 
-Every observation and prediction in ASTRA AI is explicitly tagged with its provenance:
-- `LIVE` — Live public API feed (e.g. NASA EONET, NASA DONKI, Open-Meteo when reachable)
-- `HISTORICAL` — Validated historical dataset records
-- `DEMO` — Clearly labeled demonstration dataset for offline/unkeyed environments
-- `AI_PREDICTION` — Model inference output with confidence & uncertainty metrics
-- `SIMULATED` — Educational orbital/3D simulation
+---
+
+## Cross-Cutting Platform Capabilities
+
+- **Strict Fail-Closed Live Mode:** Every module fetches live public telemetry directly and displays clean `"Live Feed Unavailable — Retry"` states on network failures instead of synthetic/mock data.
+- **Public Explorer vs. Authenticated Operator (`operatorAuth.ts`):** All 10 live dashboards work out-of-the-box in Public Explorer mode; signing in (or registering) as an Operator in `localStorage` unlocks **Save Drawn Zone** (`SavedZonesBar.tsx`) across Agriculture, Atmosphere, Ocean, and Solar AI, custom threshold/key persistence in Settings, and operator-stamped executive PDFs.
+- **Executive PDF Briefings (`generateAstraReport.js`):** Branded multi-section PDF reports with KPIs, tables, and `Prepared for: {Operator Name} ({Email})` stamping.
+- **Mission Control Settings (`/settings`):** Live 8-provider HTTP latency diagnostics matrix, persistent `localStorage` preferences (language `EN/MR/HI`, GPS/home coordinates, units, 3D quality, custom AQI/Magnitude/Wave/Kp alert sliders, push notifications, webhook tester), WebGL/runtime diagnostics, and JSON/PDF export.
+- **Today-First NASA GIBS & Stale-Chunk Recovery:** Satellite date pickers default to today's local date (`getTodayLocalISO()`) using GIBS `default` time segments to avoid blank tiles, while `lazyWithRetry.js` automatically recovers from stale deployment chunks.
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4, CesiumJS, Three.js / React Three Fiber / Drei, MapLibre GL, Recharts, `satellite.js`, `jspdf`, TensorFlow.js
+- **Backend:** FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic, PostGIS / SQLite (`astra_ai.db`), `sgp4`, `scikit-learn`, `xgboost`, `opencv-python-headless`, `httpx`
+- **Live Data Sources:** NASA (EONET v3, GIBS WMTS, POWER, NeoWs, APOD, Image & Video Library, SDO), NOAA SWPC (Kp, DSCOVR RTSW, GOES X-Ray, Scales, Alerts, OVATION), USGS Seismic, Open-Meteo (Weather, CAMS Air Quality, Marine, Climate CMIP6 `EC_Earth3P_HR`), CelesTrak GP OMM, `wheretheiss.at`, OpenStreetMap Nominatim, Esri World Imagery
+
+---
 
 ## Quick Start (Local Development)
-
-### Backend
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
 
 ### Frontend
 ```powershell
@@ -53,8 +53,18 @@ npm install
 npm run dev
 ```
 
-### Tests
+### Production Build Check
+```powershell
+cd frontend
+npm run build
+```
+
+### Backend & Tests
 ```powershell
 cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
 pytest
 ```

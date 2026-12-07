@@ -18,6 +18,10 @@
 | `night_lights` | NASA GIBS `VIIRS_Black_Marble` | Level 8 | No | Nocturnal Earth lights |
 | `natural_earth` | OpenStreetMap Standard Tiles | Level 18 | No | Geographic boundaries, cities, and terrain labels |
 
+## Today-First NASA GIBS & MapLibre Overlays
+- **Today-First Date Handling (`dateHelpers.js`)**: All satellite date pickers default to the user's local date (`getTodayLocalISO()`). When today's date is selected, NASA GIBS WMTS tile URLs automatically use the `default` time segment so the latest completed satellite pass renders without blank tiles.
+- **2D MapLibre GL Modules**: Domain maps (Atmosphere, Disaster, Agriculture, Ocean, Solar & Energy, and Space Debris Ground Tracks) layer NASA GIBS WMTS overlays and SGP4 orbital ground tracks over **Esri World Imagery** (`server.arcgisonline.com`).
+
 ## Limitations
 - NASA GIBS MODIS layers are capped at LOD 6–9 (~250m–1km) by the upstream WMTS service; zooming closer switches to or retains Esri World Imagery (up to LOD 17) for regional detail.
 - Sentinel-2 / Copernicus and ISRO Bhuvan authenticated layers remain configurable via backend `.env` when credentials are provisioned.
