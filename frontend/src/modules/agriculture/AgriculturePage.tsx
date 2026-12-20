@@ -120,8 +120,8 @@ export function AgriculturePage() {
   const [simAcres, setSimAcres] = useState(5);
   const [dripEfficiencyPct, setDripEfficiencyPct] = useState(85);
 
-  // NASA GIBS controls
-  const [gibsLayer, setGibsLayer] = useState<GibsLayerId>("ndvi");
+  // NASA GIBS controls (default Base Satellite Only so natural imagery isn't tinted green by NDVI)
+  const [gibsLayer, setGibsLayer] = useState<GibsLayerId>("none");
   const [gibsDate, setGibsDate] = useState(DEFAULT_GIBS_DATE);
   const [gibsOpacity, setGibsOpacity] = useState(0.55);
 
@@ -1427,9 +1427,9 @@ export function AgriculturePage() {
             },
             {
               name: "NASA GIBS",
-              ok: gibsLayer !== "none",
+              ok: true,
               loading: false,
-              ts: gibsDate,
+              ts: gibsLayer === "none" ? "Esri HD" : gibsDate,
             },
             {
               name: "Open-Meteo",
