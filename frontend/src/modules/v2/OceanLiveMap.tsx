@@ -60,7 +60,7 @@ export function OceanLiveMap({
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 15,
+            maxzoom: 18,
             attribution: "Esri World Imagery",
           },
           osmLabels: {
@@ -69,7 +69,7 @@ export function OceanLiveMap({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 15,
+            maxzoom: 18,
           },
         },
         layers: [
@@ -79,10 +79,11 @@ export function OceanLiveMap({
       },
       center,
       zoom,
-      maxZoom: 16,
+      maxZoom: 20,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.addControl(new maplibregl.FullscreenControl(), "top-right");
 
     map.on("load", () => {
       mapReadyRef.current = true;
@@ -199,7 +200,17 @@ export function OceanLiveMap({
           id: "gibs-overlay",
           type: "raster",
           source: "gibs-overlay",
-          paint: { "raster-opacity": gibsOpacity },
+          paint: {
+            "raster-opacity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              def.maxzoom,
+              gibsOpacity,
+              def.maxzoom + 3,
+              0,
+            ],
+          },
         },
         beforeId
       );
@@ -245,7 +256,7 @@ export function OceanLiveMap({
   }, [vectorsGeoJson]);
 
   return (
-    <div className="relative w-full h-[340px] sm:h-[390px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm">
+    <div className="relative w-full h-[380px] sm:h-[440px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm">
       <div ref={containerRef} className="w-full h-full" />
       {activeGibsDef && (
         <div className="absolute bottom-3 left-3 z-10 bg-white/92 backdrop-blur-sm border border-[#D8E1EB] rounded-xl px-3 py-2 shadow-md max-w-[225px] pointer-events-none">

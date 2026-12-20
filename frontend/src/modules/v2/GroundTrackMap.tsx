@@ -51,6 +51,7 @@ export function GroundTrackMap({
     });
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new maplibregl.FullscreenControl(), "top-right");
 
     map.on("load", () => {
       map.addSource("primary-track", {
