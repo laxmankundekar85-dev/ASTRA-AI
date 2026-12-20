@@ -50,9 +50,9 @@ const NAV_GROUPS = [
   {
     group: "EARTH INTELLIGENCE",
     items: [
+      { to: "/agriculture", label: "Agriculture AI", icon: Sprout },
       { to: "/atmosphere", label: "Atmosphere AI", icon: Wind },
       { to: "/disaster", label: "Disaster AI", icon: Flame },
-      { to: "/agriculture", label: "Agriculture AI", icon: Sprout },
       { to: "/ocean", label: "Ocean Intelligence", icon: Waves },
       { to: "/energy", label: "Solar & Energy AI", icon: CloudSun },
     ],
