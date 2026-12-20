@@ -134,40 +134,55 @@ export interface ModisNdviResult {
   fetchedAt: string;
 }
 
-export async function fetchOrnlModisNdvi(lat: number, lon: number): Promise<ModisNdviResult> {
-  const datesUrl = `https://modis.ornl.gov/rst/api/v1/MOD13Q1/dates?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`;
-  const datesResp = await fetch(datesUrl, { signal: AbortSignal.timeout(14000) });
-  if (!datesResp.ok) throw new Error(`ORNL MODIS dates HTTP ${datesResp.status}`);
-  const datesJson = await datesResp.json();
-  const datesList: Array<{ modis_date: string; calendar_date: string }> = datesJson?.dates || [];
-  if (datesList.length === 0) throw new Error("No MODIS dates available for coordinates");
+function toModisDateCode(date: Date): string {
+  const year = date.getUTCFullYear();
+  const startOfYear = Date.UTC(year, 0, 1);
+  const dayOfYear = Math.floor((date.getTime() - startOfYear) / 86_400_000) + 1;
+  return `A${year}${String(Math.max(1, dayOfYear)).padStart(3, "0")}`;
+}
 
-  // Try latest date (and up to 2 prior dates if fill value)
-  for (let idx = datesList.length - 1; idx >= Math.max(0, datesList.length - 3); idx--) {
-    const entry = datesList[idx];
+export async function fetchOrnlModisNdvi(lat: number, lon: number): Promise<ModisNdviResult> {
+  const now = new Date();
+  const start = new Date(now.getTime() - 48 * 86_400_000);
+  const startCode = toModisDateCode(start);
+  const endCode = toModisDateCode(now);
+
+  for (const product of ["MOD13Q1", "MYD13Q1"] as const) {
     const subsetUrl =
-      `https://modis.ornl.gov/rst/api/v1/MOD13Q1/subset?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
-      `&band=250m_16_days_NDVI&startDate=${entry.modis_date}&endDate=${entry.modis_date}&kmAboveBelow=0&kmLeftRight=0`;
-    const subResp = await fetch(subsetUrl, { signal: AbortSignal.timeout(14000) });
-    if (!subResp.ok) continue;
-    const subJson = await subResp.json();
-    const rawArr: number[] = subJson?.subset?.[0]?.data || [];
-    const valid = rawArr.filter((v) => typeof v === "number" && v >= -2000 && v <= 10000);
-    if (valid.length > 0) {
-      const avgRaw = valid.reduce((a, b) => a + b, 0) / valid.length;
-      const ndvi = Number((avgRaw * 0.0001).toFixed(3));
-      const status: ModisNdviResult["status"] =
-        ndvi < 0.2 ? "Bare / Stressed" : ndvi <= 0.5 ? "Moderate" : "Healthy";
-      return {
-        ndvi,
-        acquisitionDate: entry.calendar_date,
-        modisDateCode: entry.modis_date,
-        status,
-        fetchedAt: new Date().toISOString(),
-      };
+      `https://modis.ornl.gov/rst/api/v1/${product}/subset?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+      `&band=250m_16_days_NDVI&startDate=${startCode}&endDate=${endCode}&kmAboveBelow=0&kmLeftRight=0`;
+
+    try {
+      const subResp = await fetch(subsetUrl, { signal: AbortSignal.timeout(25000) });
+      if (!subResp.ok) continue;
+      const subJson = await subResp.json();
+      const subsets: Array<{ modis_date?: string; calendar_date?: string; data?: number[] }> =
+        subJson?.subset || [];
+
+      for (let i = subsets.length - 1; i >= 0; i--) {
+        const entry = subsets[i];
+        const rawArr = entry?.data || [];
+        const valid = rawArr.filter((v) => typeof v === "number" && v >= -2000 && v <= 10000);
+        if (valid.length > 0) {
+          const avgRaw = valid.reduce((a, b) => a + b, 0) / valid.length;
+          const ndvi = Number((avgRaw * 0.0001).toFixed(3));
+          const status: ModisNdviResult["status"] =
+            ndvi < 0.2 ? "Bare / Stressed" : ndvi <= 0.5 ? "Moderate" : "Healthy";
+          return {
+            ndvi,
+            acquisitionDate: entry.calendar_date || endCode,
+            modisDateCode: entry.modis_date || endCode,
+            status,
+            fetchedAt: new Date().toISOString(),
+          };
+        }
+      }
+    } catch {
+      // Try next MODIS product (Terra -> Aqua)
     }
   }
-  throw new Error("MODIS NDVI pixel returned fill values only");
+
+  throw new Error("ORNL MODIS NDVI feed unavailable or timed out");
 }
 
 // --- B. Open-Meteo Live Soil & 7-Day Forecast ---
