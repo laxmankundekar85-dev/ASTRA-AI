@@ -97,8 +97,8 @@ export function EnergyPage() {
   const [searchResults, setSearchResults] = useState<Array<{ display_name: string; lat: number; lon: number }>>([]);
   const [searching, setSearching] = useState(false);
 
-  // NASA GIBS controls (default VIIRS True Color so GIBS is green immediately)
-  const [gibsLayer, setGibsLayer] = useState<SolarGibsLayerId>("true_color");
+  // NASA GIBS controls (default transparent MODIS Cloud Top PNG so GIBS is green with zero black swath wedges)
+  const [gibsLayer, setGibsLayer] = useState<SolarGibsLayerId>("clouds");
   const [gibsDate, setGibsDate] = useState(DEFAULT_SOLAR_GIBS_DATE);
   const [gibsOpacity, setGibsOpacity] = useState(0.55);
 

@@ -1,6 +1,6 @@
 import { getTodayLocalISO, resolveGibsTimeSegment } from "../../utils/dateHelpers";
 
-export type SolarGibsLayerId = "none" | "true_color" | "aod";
+export type SolarGibsLayerId = "none" | "clouds" | "aod" | "true_color";
 export type TrackerMode = "fixed" | "single_axis" | "dual_axis";
 export type SolarLang = "en" | "mr" | "hi";
 
@@ -32,8 +32,19 @@ export const SOLAR_GIBS_LAYERS: Array<{
   buildUrl: (d: string) => string;
 }> = [
   {
+    id: "clouds",
+    label: "Live Cloud Cover / MODIS Cloud Top",
+    maxzoom: 6,
+    legendTitle: "MODIS Cloud Top Temp (Transparent)",
+    legendGradient: "linear-gradient(90deg, #38bdf8 0%, #f8fafc 50%, #94a3b8 100%)",
+    legendMin: "Low / Warm Cloud",
+    legendMax: "High / Deep Cloud",
+    buildUrl: (d) =>
+      `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_Cloud_Top_Temp_Day/default/${resolveGibsTimeSegment(d)}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+  },
+  {
     id: "true_color",
-    label: "Live Cloud Cover / VIIRS True Color",
+    label: "VIIRS SNPP True Color (Daily Swath)",
     maxzoom: 9,
     legendTitle: "VIIRS SNPP Cloud & Surface",
     legendGradient: "linear-gradient(90deg, #0f172a 0%, #65a30d 50%, #f8fafc 100%)",
