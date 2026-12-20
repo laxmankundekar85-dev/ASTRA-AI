@@ -60,7 +60,7 @@ export function OceanLiveMap({
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 18,
+            maxzoom: 13,
             attribution: "Esri World Imagery",
           },
           osmLabels: {
@@ -69,7 +69,7 @@ export function OceanLiveMap({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 18,
+            maxzoom: 13,
           },
         },
         layers: [

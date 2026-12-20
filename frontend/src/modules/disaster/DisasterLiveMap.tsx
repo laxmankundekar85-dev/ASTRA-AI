@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DISASTER_GIBS_LAYERS, DisasterGibsLayerId, LiveHazardEvent } from "./disasterApi";
@@ -46,6 +46,7 @@ export function DisasterLiveMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerObjsRef = useRef<maplibregl.Marker[]>([]);
   const mapReadyRef = useRef(false);
+  const [basemap, setBasemap] = useState<"satellite" | "street">("satellite");
   const drawingRef = useRef(drawingMode);
   const onAddVertexRef = useRef(onAddVertex);
   const onClickPointRef = useRef(onMapClickPoint);
@@ -68,8 +69,15 @@ export function DisasterLiveMap({
               "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 18,
+            maxzoom: 17,
             attribution: "Esri World Imagery",
+          },
+          osmStreet: {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: "OpenStreetMap",
           },
           osmLabels: {
             type: "raster",
@@ -82,6 +90,7 @@ export function DisasterLiveMap({
         },
         layers: [
           { id: "esri-base", type: "raster", source: "esriSatellite" },
+          { id: "osm-street-base", type: "raster", source: "osmStreet", layout: { visibility: "none" } },
           { id: "esri-labels", type: "raster", source: "osmLabels", paint: { "raster-opacity": 0.78 } },
         ],
       },
@@ -148,6 +157,20 @@ export function DisasterLiveMap({
       mapRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReadyRef.current) return;
+    if (map.getLayer("esri-base")) {
+      map.setLayoutProperty("esri-base", "visibility", basemap === "satellite" ? "visible" : "none");
+    }
+    if (map.getLayer("osm-street-base")) {
+      map.setLayoutProperty("osm-street-base", "visibility", basemap === "street" ? "visible" : "none");
+    }
+    if (map.getLayer("esri-labels")) {
+      map.setLayoutProperty("esri-labels", "visibility", basemap === "satellite" ? "visible" : "none");
+    }
+  }, [basemap]);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -294,6 +317,26 @@ export function DisasterLiveMap({
   return (
     <div className="relative w-full h-[380px] sm:h-[440px] rounded-2xl overflow-hidden border border-[#D8E1EB] shadow-sm">
       <div ref={containerRef} className="w-full h-full" />
+      <div className="absolute top-3 left-3 z-10 flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-[#D8E1EB] rounded-xl p-1 shadow-sm text-[10px] font-semibold">
+        <button
+          type="button"
+          onClick={() => setBasemap("satellite")}
+          className={`px-2 py-1 rounded-lg transition ${
+            basemap === "satellite" ? "bg-[#172B43] text-white" : "text-[#536579] hover:text-[#172B43]"
+          }`}
+        >
+          Satellite
+        </button>
+        <button
+          type="button"
+          onClick={() => setBasemap("street")}
+          className={`px-2 py-1 rounded-lg transition ${
+            basemap === "street" ? "bg-[#2878C7] text-white" : "text-[#536579] hover:text-[#172B43]"
+          }`}
+        >
+          OSM Street
+        </button>
+      </div>
       {activeGibsDef && (
         <div className="absolute bottom-3 left-3 z-10 bg-white/92 backdrop-blur-sm border border-[#D8E1EB] rounded-xl px-3 py-2 shadow-md max-w-[215px] pointer-events-none">
           <div className="text-[10px] font-bold text-[#172B43] mb-1">{activeGibsDef.legendTitle}</div>
