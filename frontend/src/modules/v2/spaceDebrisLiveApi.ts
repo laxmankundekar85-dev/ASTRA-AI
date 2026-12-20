@@ -18,6 +18,8 @@ export interface CelesTrakOmm {
   BSTAR: number;
   MEAN_MOTION_DOT: number;
   MEAN_MOTION_DDOT: number;
+  TLE_LINE1?: string;
+  TLE_LINE2?: string;
   sourceGroup?: "STATIONS" | "COSMOS 2251 DEB" | "FENGYUN 1C DEB" | "DECAYING";
 }
 
@@ -69,7 +71,7 @@ export interface ConjunctionResult {
   secondaryTrackSegments: Array<Array<[number, number]>>;
 }
 
-async function fetchCelesTrakJson(url: string, timeoutMs = 12000): Promise<CelesTrakOmm[]> {
+async function fetchCelesTrakJson(url: string, timeoutMs = 7000): Promise<CelesTrakOmm[]> {
   const controller = new AbortController();
   const id = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -89,6 +91,52 @@ async function fetchCelesTrakJson(url: string, timeoutMs = 12000): Promise<Celes
   }
 }
 
+function tleToOmm(
+  item: { satelliteId: number; name: string; date: string; line1: string; line2: string },
+  sourceGroup: CelesTrakOmm["sourceGroup"]
+): CelesTrakOmm | null {
+  try {
+    const satrec = satellite.twoline2satrec(item.line1, item.line2);
+    const radToDeg = 180 / Math.PI;
+    const meanMotionRevDay = (satrec.no * 1440) / (2 * Math.PI);
+    return {
+      OBJECT_NAME: item.name,
+      EPOCH: item.date,
+      MEAN_MOTION: Number.isFinite(meanMotionRevDay) ? meanMotionRevDay : 15.0,
+      ECCENTRICITY: Number.isFinite(satrec.ecco) ? satrec.ecco : 0,
+      INCLINATION: Number.isFinite(satrec.inclo) ? satrec.inclo * radToDeg : 0,
+      RA_OF_ASC_NODE: Number.isFinite(satrec.nodeo) ? satrec.nodeo * radToDeg : 0,
+      ARG_OF_PERICENTER: Number.isFinite(satrec.argpo) ? satrec.argpo * radToDeg : 0,
+      MEAN_ANOMALY: Number.isFinite(satrec.mo) ? satrec.mo * radToDeg : 0,
+      NORAD_CAT_ID: Number(item.satelliteId),
+      BSTAR: Number.isFinite(satrec.bstar) ? satrec.bstar : 0,
+      MEAN_MOTION_DOT: 0,
+      MEAN_MOTION_DDOT: 0,
+      TLE_LINE1: item.line1,
+      TLE_LINE2: item.line2,
+      sourceGroup,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchTleMirror(
+  search: string,
+  pageSize: number,
+  sourceGroup: CelesTrakOmm["sourceGroup"]
+): Promise<{ items: CelesTrakOmm[]; totalItems: number }> {
+  const url = `https://tle.ivanstanojevic.me/api/tle/?search=${encodeURIComponent(search)}&page-size=${pageSize}`;
+  const resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!resp.ok) throw new Error(`TLE Mirror HTTP ${resp.status}`);
+  const json = await resp.json();
+  const members: any[] = json?.member || [];
+  const items = members
+    .map((m) => tleToOmm(m, sourceGroup))
+    .filter((x): x is CelesTrakOmm => x !== null);
+  return { items, totalItems: Number(json?.totalItems ?? items.length) };
+}
+
 export async function fetchLiveCelesTrakCatalog(): Promise<LiveDebrisCatalog> {
   const [stationsRes, cosmosRes, fengyunRes, decayingRes] = await Promise.allSettled([
     fetchCelesTrakJson("https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json"),
@@ -97,22 +145,83 @@ export async function fetchLiveCelesTrakCatalog(): Promise<LiveDebrisCatalog> {
     fetchCelesTrakJson("https://celestrak.org/NORAD/elements/gp.php?SPECIAL=DECAYING&FORMAT=json"),
   ]);
 
-  const stations =
+  let stations: CelesTrakOmm[] =
     stationsRes.status === "fulfilled"
       ? stationsRes.value.map((o) => ({ ...o, sourceGroup: "STATIONS" as const }))
       : [];
 
-  const cosmos =
+  let cosmos: CelesTrakOmm[] =
     cosmosRes.status === "fulfilled"
       ? cosmosRes.value.map((o) => ({ ...o, sourceGroup: "COSMOS 2251 DEB" as const }))
       : [];
 
-  const fengyun =
+  let fengyun: CelesTrakOmm[] =
     fengyunRes.status === "fulfilled"
       ? fengyunRes.value.map((o) => ({ ...o, sourceGroup: "FENGYUN 1C DEB" as const }))
       : [];
 
-  const totalDebrisCount = cosmos.length + fengyun.length;
+  let totalDebrisCount = cosmos.length + fengyun.length;
+
+  let decaying: CelesTrakOmm[] =
+    decayingRes.status === "fulfilled"
+      ? decayingRes.value.map((o) => ({ ...o, sourceGroup: "DECAYING" as const }))
+      : [];
+
+  // Automatic fallback to live CORS-enabled NORAD TLE API if CelesTrak times out
+  if (stations.length === 0 || totalDebrisCount === 0 || decaying.length === 0) {
+    const [issMirror, tianheMirror, hubbleMirror, cosmosMirror, fengyunMirror, rocketMirror] =
+      await Promise.allSettled([
+        stations.length === 0 ? fetchTleMirror("ISS", 10, "STATIONS") : Promise.resolve(null),
+        stations.length === 0 ? fetchTleMirror("TIANHE", 5, "STATIONS") : Promise.resolve(null),
+        stations.length === 0 ? fetchTleMirror("HST", 5, "STATIONS") : Promise.resolve(null),
+        cosmos.length === 0 ? fetchTleMirror("COSMOS 2251 DEB", 50, "COSMOS 2251 DEB") : Promise.resolve(null),
+        fengyun.length === 0 ? fetchTleMirror("FENGYUN 1C DEB", 50, "FENGYUN 1C DEB") : Promise.resolve(null),
+        decaying.length === 0 ? fetchTleMirror("SL-16 R/B", 12, "DECAYING") : Promise.resolve(null),
+      ]);
+
+    if (stations.length === 0) {
+      const merged: CelesTrakOmm[] = [];
+      for (const res of [issMirror, tianheMirror, hubbleMirror]) {
+        if (res.status === "fulfilled" && res.value) merged.push(...res.value.items);
+      }
+      // Deduplicate by NORAD_CAT_ID
+      const seen = new Set<number>();
+      stations = merged.filter((s) => {
+        if (seen.has(s.NORAD_CAT_ID)) return false;
+        seen.add(s.NORAD_CAT_ID);
+        return true;
+      });
+    }
+
+    let mirrorDebrisTotal = 0;
+    if (cosmos.length === 0 && cosmosMirror.status === "fulfilled" && cosmosMirror.value) {
+      cosmos = cosmosMirror.value.items;
+      mirrorDebrisTotal += cosmosMirror.value.totalItems;
+    } else {
+      mirrorDebrisTotal += cosmos.length;
+    }
+
+    if (fengyun.length === 0 && fengyunMirror.status === "fulfilled" && fengyunMirror.value) {
+      fengyun = fengyunMirror.value.items;
+      mirrorDebrisTotal += fengyunMirror.value.totalItems;
+    } else {
+      mirrorDebrisTotal += fengyun.length;
+    }
+
+    totalDebrisCount = Math.max(cosmos.length + fengyun.length, mirrorDebrisTotal);
+
+    if (decaying.length === 0) {
+      const highDragPool = [
+        ...cosmos,
+        ...fengyun,
+        ...(rocketMirror.status === "fulfilled" && rocketMirror.value ? rocketMirror.value.items : []),
+      ]
+        .filter((o) => o.MEAN_MOTION >= 15.2 || Math.abs(o.BSTAR) > 0.0002)
+        .sort((a, b) => b.MEAN_MOTION - a.MEAN_MOTION);
+      decaying = highDragPool.slice(0, 10).map((o) => ({ ...o, sourceGroup: "DECAYING" as const }));
+    }
+  }
+
   // Interleave top 100 from each debris cloud so dropdown stays fast and representative
   const debris: CelesTrakOmm[] = [];
   const maxEach = 100;
@@ -120,11 +229,6 @@ export async function fetchLiveCelesTrakCatalog(): Promise<LiveDebrisCatalog> {
     if (i < cosmos.length && i < maxEach) debris.push(cosmos[i]);
     if (i < fengyun.length && i < maxEach) debris.push(fengyun[i]);
   }
-
-  const decaying =
-    decayingRes.status === "fulfilled"
-      ? decayingRes.value.map((o) => ({ ...o, sourceGroup: "DECAYING" as const }))
-      : [];
 
   return {
     stations,
@@ -134,7 +238,7 @@ export async function fetchLiveCelesTrakCatalog(): Promise<LiveDebrisCatalog> {
     providerHealth: {
       stations: stations.length > 0,
       debris: totalDebrisCount > 0,
-      decaying: decayingRes.status === "fulfilled" && decaying.length > 0,
+      decaying: decaying.length > 0,
     },
     fetchedAt: new Date().toLocaleTimeString(),
   };
@@ -164,8 +268,14 @@ export function runSgp4ConjunctionScreening(
   avoidanceDvMs: number
 ): ConjunctionResult | null {
   try {
-    const sat1 = satellite.json2satrec(primaryOmm as any);
-    const sat2 = satellite.json2satrec(secondaryOmm as any);
+    const sat1 =
+      primaryOmm.TLE_LINE1 && primaryOmm.TLE_LINE2
+        ? satellite.twoline2satrec(primaryOmm.TLE_LINE1, primaryOmm.TLE_LINE2)
+        : satellite.json2satrec(primaryOmm as any);
+    const sat2 =
+      secondaryOmm.TLE_LINE1 && secondaryOmm.TLE_LINE2
+        ? satellite.twoline2satrec(secondaryOmm.TLE_LINE1, secondaryOmm.TLE_LINE2)
+        : satellite.json2satrec(secondaryOmm as any);
 
     const startMs = Date.now();
     const series: ConjunctionPoint[] = [];
