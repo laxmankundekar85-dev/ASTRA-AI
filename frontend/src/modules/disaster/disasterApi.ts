@@ -310,58 +310,131 @@ export function computeImpactZoneGeometry(ringLonLat: Array<[number, number]>): 
   };
 }
 
-export async function fetchOverpassFacilities(lat: number, lon: number): Promise<OverpassFacility[]> {
-  const bbox = `${(lon - 0.5).toFixed(4)},${(lat - 0.5).toFixed(4)},${(lon + 0.5).toFixed(4)},${(lat + 0.5).toFixed(4)}`;
-  const [hospResp, fireResp] = await Promise.all([
-    fetch(`https://photon.komoot.io/api/?q=hospital&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&bbox=${bbox}&limit=6`, {
-      signal: AbortSignal.timeout(10000),
-    }),
-    fetch(`https://photon.komoot.io/api/?q=fire+station&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&bbox=${bbox}&limit=4`, {
-      signal: AbortSignal.timeout(10000),
-    }),
-  ]);
-
-  if (!hospResp.ok && !fireResp.ok) {
-    throw new Error(`Photon HTTP ${hospResp.status}`);
-  }
-
-  const hospJson = hospResp.ok ? await hospResp.json() : { features: [] };
-  const fireJson = fireResp.ok ? await fireResp.json() : { features: [] };
-
-  const mapFeature = (f: any, fallbackType: string): OverpassFacility | null => {
-    const coords = f?.geometry?.coordinates;
-    if (!Array.isArray(coords) || coords.length < 2) return null;
-    const fLon = Number(coords[0]);
-    const fLat = Number(coords[1]);
-    if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) return null;
-    const props = f?.properties || {};
-    const osmKey = String(props.osm_key || "").toLowerCase();
-    const osmVal = String(props.osm_value || "").toLowerCase();
-    const isEmergencyAmenity =
-      osmKey === "amenity" && ["hospital", "clinic", "fire_station"].includes(osmVal);
-    if (!isEmergencyAmenity) return null;
-
-    const distanceKm = haversineKm(lat, lon, fLat, fLon);
-    if (distanceKm > 100) return null;
-
-    return {
-      id: Number(props.osm_id || Math.round(Math.abs(fLat * 1e5 + fLon * 1e3))),
-      name: String(props.name || fallbackType),
-      amenity: osmVal,
-      latitude: fLat,
-      longitude: fLon,
-      distanceKm,
-    };
-  };
-
-  const combined = [
-    ...(hospJson?.features || []).map((f: any) => mapFeature(f, "hospital")),
-    ...(fireJson?.features || []).map((f: any) => mapFeature(f, "fire_station")),
-  ].filter((x): x is OverpassFacility => x !== null);
-
-  return combined
+async function fetchFacilitiesViaOverpass(lat: number, lon: number): Promise<OverpassFacility[]> {
+  const query = `[out:json][timeout:8];(node["amenity"~"hospital|clinic|fire_station"](around:60000,${lat.toFixed(4)},${lon.toFixed(4)});way["amenity"~"hospital|clinic|fire_station"](around:60000,${lat.toFixed(4)},${lon.toFixed(4)}););out center 10;`;
+  const resp = await fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    body: `data=${encodeURIComponent(query)}`,
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!resp.ok) throw new Error(`Overpass HTTP ${resp.status}`);
+  const json = await resp.json();
+  const elements: any[] = json?.elements || [];
+  return elements
+    .map((el): OverpassFacility | null => {
+      const fLat = Number(el?.lat ?? el?.center?.lat);
+      const fLon = Number(el?.lon ?? el?.center?.lon);
+      if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) return null;
+      const tags = el?.tags || {};
+      const amenity = String(tags.amenity || "hospital");
+      return {
+        id: Number(el?.id || Math.round(Math.abs(fLat * 1e5 + fLon * 1e3))),
+        name: String(tags.name || `${amenity.replace("_", " ")}`),
+        amenity,
+        latitude: fLat,
+        longitude: fLon,
+        distanceKm: haversineKm(lat, lon, fLat, fLon),
+      };
+    })
+    .filter((x): x is OverpassFacility => x !== null)
     .sort((a, b) => a.distanceKm - b.distanceKm)
     .slice(0, 5);
+}
+
+async function fetchFacilitiesViaNominatim(lat: number, lon: number): Promise<OverpassFacility[]> {
+  const viewbox = `${(lon - 0.8).toFixed(4)},${(lat + 0.8).toFixed(4)},${(lon + 0.8).toFixed(4)},${(lat - 0.8).toFixed(4)}`;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=hospital&viewbox=${viewbox}&bounded=1&limit=5`;
+  const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!resp.ok) throw new Error(`Nominatim HTTP ${resp.status}`);
+  const list: any[] = await resp.json();
+  return list
+    .map((item): OverpassFacility | null => {
+      const fLat = Number(item?.lat);
+      const fLon = Number(item?.lon);
+      if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) return null;
+      const distanceKm = haversineKm(lat, lon, fLat, fLon);
+      if (distanceKm > 120) return null;
+      return {
+        id: Number(item?.place_id || Math.round(Math.abs(fLat * 1e5 + fLon * 1e3))),
+        name: String(item?.name || item?.display_name?.split(",")[0] || "Hospital"),
+        amenity: String(item?.type || "hospital"),
+        latitude: fLat,
+        longitude: fLon,
+        distanceKm,
+      };
+    })
+    .filter((x): x is OverpassFacility => x !== null)
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, 5);
+}
+
+export async function fetchOverpassFacilities(lat: number, lon: number): Promise<OverpassFacility[]> {
+  // 1. Try Photon Komoot
+  try {
+    const bbox = `${(lon - 0.5).toFixed(4)},${(lat - 0.5).toFixed(4)},${(lon + 0.5).toFixed(4)},${(lat + 0.5).toFixed(4)}`;
+    const [hospResp, fireResp] = await Promise.all([
+      fetch(`https://photon.komoot.io/api/?q=hospital&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&bbox=${bbox}&limit=6`, {
+        signal: AbortSignal.timeout(7000),
+      }),
+      fetch(`https://photon.komoot.io/api/?q=fire+station&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&bbox=${bbox}&limit=4`, {
+        signal: AbortSignal.timeout(7000),
+      }),
+    ]);
+
+    if (hospResp.ok || fireResp.ok) {
+      const hospJson = hospResp.ok ? await hospResp.json() : { features: [] };
+      const fireJson = fireResp.ok ? await fireResp.json() : { features: [] };
+
+      const mapFeature = (f: any, fallbackType: string): OverpassFacility | null => {
+        const coords = f?.geometry?.coordinates;
+        if (!Array.isArray(coords) || coords.length < 2) return null;
+        const fLon = Number(coords[0]);
+        const fLat = Number(coords[1]);
+        if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) return null;
+        const props = f?.properties || {};
+        const osmKey = String(props.osm_key || "").toLowerCase();
+        const osmVal = String(props.osm_value || "").toLowerCase();
+        const isEmergencyAmenity =
+          osmKey === "amenity" && ["hospital", "clinic", "fire_station"].includes(osmVal);
+        if (!isEmergencyAmenity) return null;
+
+        const distanceKm = haversineKm(lat, lon, fLat, fLon);
+        if (distanceKm > 100) return null;
+
+        return {
+          id: Number(props.osm_id || Math.round(Math.abs(fLat * 1e5 + fLon * 1e3))),
+          name: String(props.name || fallbackType),
+          amenity: osmVal,
+          latitude: fLat,
+          longitude: fLon,
+          distanceKm,
+        };
+      };
+
+      const combined = [
+        ...(hospJson?.features || []).map((f: any) => mapFeature(f, "hospital")),
+        ...(fireJson?.features || []).map((f: any) => mapFeature(f, "fire_station")),
+      ].filter((x): x is OverpassFacility => x !== null);
+
+      if (combined.length > 0) {
+        return combined.sort((a, b) => a.distanceKm - b.distanceKm).slice(0, 5);
+      }
+    }
+  } catch {
+    // Fall through to Overpass / Nominatim
+  }
+
+  // 2. Fallback to Overpass API
+  try {
+    const overpassResults = await fetchFacilitiesViaOverpass(lat, lon);
+    if (overpassResults.length > 0) return overpassResults;
+  } catch {
+    // Fall through to Nominatim
+  }
+
+  // 3. Fallback to OSM Nominatim
+  return await fetchFacilitiesViaNominatim(lat, lon);
 }
 
 export function computeTacticalAssessment(

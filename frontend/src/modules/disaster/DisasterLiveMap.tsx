@@ -77,7 +77,7 @@ export function DisasterLiveMap({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
-            maxzoom: 18,
+            maxzoom: 13,
           },
         },
         layers: [

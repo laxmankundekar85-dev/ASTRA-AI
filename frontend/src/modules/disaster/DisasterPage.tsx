@@ -239,9 +239,10 @@ export function DisasterPage() {
   }, []);
 
   const selectIncident = useCallback(
-    (ev: LiveHazardEvent, zoom = 7.5) => {
+    (ev: LiveHazardEvent, zoom?: number) => {
+      const targetZoom = zoom ?? (ev.category === "earthquake" ? 6.0 : 7.5);
       setSelectedEvent(ev);
-      setMapView({ center: [ev.longitude, ev.latitude], zoom });
+      setMapView({ center: [ev.longitude, ev.latitude], zoom: targetZoom });
       void loadIncidentTelemetry(ev);
     },
     [loadIncidentTelemetry]
