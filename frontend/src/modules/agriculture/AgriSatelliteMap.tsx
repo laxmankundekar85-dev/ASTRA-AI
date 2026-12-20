@@ -84,10 +84,14 @@ export function AgriSatelliteMap({
       },
       center,
       zoom,
+      minZoom: 1.5,
       maxZoom: 20,
+      renderWorldCopies: false,
+      maxPitch: 0,
+      dragRotate: false,
     });
 
-    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new maplibregl.FullscreenControl(), "top-right");
 
     map.on("load", () => {

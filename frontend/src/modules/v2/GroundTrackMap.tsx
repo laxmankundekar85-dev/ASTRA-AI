@@ -45,9 +45,12 @@ export function GroundTrackMap({
         ],
       },
       center: [0, 15],
-      zoom: 1.35,
-      minZoom: 1,
+      zoom: 1.5,
+      minZoom: 1.5,
       maxZoom: 8,
+      renderWorldCopies: false,
+      maxPitch: 0,
+      dragRotate: false,
     });
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
